@@ -65,8 +65,8 @@
 
 ### Paso 1 — Clonar el repositorio
 ```bash
-git clone <URL-DE-ESTE-REPOSITORIO> saia-hermes
-cd saia-hermes
+git clone https://github.com/diegomurillo2020/docente-ia-hermes.git
+cd docente-ia-hermes
 ```
 
 ### Paso 2 — Crear y vincular el perfil aislado en Hermes
@@ -103,7 +103,7 @@ Comprueba que `SOUL.md`, `AGENTS.md`, tus `41` skills y tu proveedor estén acti
 
 ### Paso 5 — Iniciar tu primera sesión
 ```bash
-cd /ruta/a/saia-hermes
+cd /ruta/a/docente-ia-hermes
 saia-hermes chat
 ```
 
