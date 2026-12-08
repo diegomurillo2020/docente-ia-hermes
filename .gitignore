@@ -1,0 +1,25 @@
+# Credenciales y perfiles locales privados
+.env
+.env.*
+!.env.example
+scripts/*.env
+!scripts/*.env.example
+
+# Empaquetados y temporales
+dist/
+*.zip
+*.tar.gz
+*.bak
+*.bak.*
+*.tmp
+*.log
+
+# Python / OS / Editores
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
