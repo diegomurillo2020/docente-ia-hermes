@@ -3,10 +3,22 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Hermes Agent](https://img.shields.io/badge/Hermes%20Agent-v0.19.0%2B-purple)](https://github.com/NousResearch/hermes-agent)
 [![Skills](https://img.shields.io/badge/Skills-41%20disciplinas-green)](#5-estructura-completa-del-repositorio)
+[![Idioma: ES/EN](https://img.shields.io/badge/Docs-ES%20%7C%20EN-orange)](./README.en.md)
+
+**Idioma:** **Español** | [English](./README.en.md)
 
 **SAIA-HERMES** es un marco modular abierto en Markdown que configura a **Hermes Agent** como un **segundo docente universitario multidisciplinario**, capaz de explicar desde los fundamentos, diagnosticar conocimientos previos, aplicar tutoría socrática, entrenar con ejercicios graduados, evaluar mediante rúbricas analíticas y realizar seguimiento longitudinal por competencias (`0–4`).
 
 > **Principio rector:** SAIA-HERMES **complementa** la labor del profesor universitario titular y las plataformas académicas existentes. **No** sustituye al docente humano, **no** emite calificaciones oficiales y **no** resuelve evaluaciones ni redacta tesis por el estudiante ([CORE/DOCENT_POLICY.md](./CORE/DOCENT_POLICY.md)).
+
+### Inicio rápido (4 comandos)
+
+```bash
+git clone https://github.com/diegomurillo2020/docente-ia-hermes.git && cd docente-ia-hermes
+bash scripts/setup_hermes_profile.sh
+saia-hermes model   # Elige tu proveedor y modelo (>= 64K de contexto)
+saia-hermes chat    # Inicia tu sesión docente interactiva
+```
 
 ---
 
@@ -191,6 +203,7 @@ Puedes incorporar cualquier asignatura nueva sin editar `SOUL.md`, `AGENTS.md` n
   saia-hermes backup
   ```
   *(Consulta mantenimiento completo en [DOCS/MAINTENANCE_AND_BACKUP.md](./DOCS/MAINTENANCE_AND_BACKUP.md)).*
+- **Contribuciones:** ¿Quieres añadir nuevas materias, ejercicios verificados o mejoras? Consulta [CONTRIBUTING.md](./CONTRIBUTING.md).
 
 ---
 
