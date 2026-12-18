@@ -3,6 +3,8 @@ import type {
   GraphData,
   HermesMemories,
   HermesSession,
+  OAuthProviderInfo,
+  OAuthStartResponse,
   RawSessionMessage,
   SaiaStatus,
   SkillsCatalog,
@@ -62,6 +64,36 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     }),
+
+  getOAuthProviders: () =>
+    fetchJson<{ providers: OAuthProviderInfo[] }>("/api/saia/oauth"),
+
+  startOAuthLogin: (providerId: string) =>
+    fetchJson<OAuthStartResponse>(
+      `/api/saia/oauth/${encodeURIComponent(providerId)}/start`,
+      { method: "POST" }
+    ),
+
+  submitOAuthCode: (providerId: string, sessionId: string, code: string) =>
+    fetchJson<{ ok: boolean; status: string; message?: string }>(
+      `/api/saia/oauth/${encodeURIComponent(providerId)}/submit`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: sessionId, code }),
+      }
+    ),
+
+  pollOAuthSession: (providerId: string, sessionId: string) =>
+    fetchJson<{ session_id: string; status: string; error_message?: string }>(
+      `/api/saia/oauth/${encodeURIComponent(providerId)}/poll/${encodeURIComponent(sessionId)}`
+    ),
+
+  disconnectOAuth: (providerId: string) =>
+    fetchJson<{ ok: boolean; provider: string }>(
+      `/api/saia/oauth/${encodeURIComponent(providerId)}`,
+      { method: "DELETE" }
+    ),
 
   getVault: () => fetchJson<VaultResponse>("/api/saia/vault"),
 

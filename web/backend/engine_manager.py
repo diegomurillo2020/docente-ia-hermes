@@ -21,11 +21,67 @@ import httpx
 import yaml
 
 from web.backend.config import WebSettings, parse_dotenv_file
+from web.backend.oauth_manager import get_oauth_providers_status
 
 
 MIN_HERMES_CONTEXT = 64_000
 
 CURATED_PROVIDERS: List[Dict[str, Any]] = [
+    {
+        "slug": "openai-codex",
+        "label": "ChatGPT / OpenAI (Suscripción OAuth)",
+        "category": "subscription",
+        "env_var": "",
+        "alt_env_vars": [],
+        "default_base_url": "",
+        "requires_api_key": False,
+        "oauth_id": "openai-codex",
+        "models": ["gpt-5.4", "gpt-5.4-mini", "gpt-5-mini", "gpt-5.3-codex", "gpt-5.6-sol"],
+    },
+    {
+        "slug": "xai-oauth",
+        "label": "xAI Grok (Suscripción SuperGrok)",
+        "category": "subscription",
+        "env_var": "",
+        "alt_env_vars": [],
+        "default_base_url": "",
+        "requires_api_key": False,
+        "oauth_id": "xai-oauth",
+        "models": ["grok-4.3", "grok-4.20-0309-reasoning", "grok-4.20-0309-non-reasoning"],
+    },
+    {
+        "slug": "nous",
+        "label": "Nous Portal (OAuth)",
+        "category": "subscription",
+        "env_var": "NOUS_API_KEY",
+        "alt_env_vars": [],
+        "default_base_url": "",
+        "requires_api_key": False,
+        "oauth_id": "nous",
+        "models": ["anthropic/claude-sonnet-5.5", "anthropic/claude-haiku-5.5", "openai/gpt-6.3-astra"],
+    },
+    {
+        "slug": "minimax-oauth",
+        "label": "MiniMax (OAuth)",
+        "category": "subscription",
+        "env_var": "",
+        "alt_env_vars": [],
+        "default_base_url": "",
+        "requires_api_key": False,
+        "oauth_id": "minimax-oauth",
+        "models": ["MiniMax-M3", "MiniMax-M2.7", "MiniMax-M2.7-highspeed"],
+    },
+    {
+        "slug": "qwen-oauth",
+        "label": "Qwen Portal (Qwen CLI)",
+        "category": "subscription",
+        "env_var": "QWEN_API_KEY",
+        "alt_env_vars": [],
+        "default_base_url": "",
+        "requires_api_key": False,
+        "oauth_id": "qwen-oauth",
+        "models": ["qwen3.7-plus", "qwen3.6-plus", "qwen3-coder-plus"],
+    },
     {
         "slug": "kimi-coding",
         "label": "Kimi / Moonshot",
@@ -48,7 +104,7 @@ CURATED_PROVIDERS: List[Dict[str, Any]] = [
     },
     {
         "slug": "deepseek",
-        "label": "DeepSeek",
+        "label": "DeepSeek (Solo API Key)",
         "category": "cloud",
         "env_var": "DEEPSEEK_API_KEY",
         "alt_env_vars": [],
@@ -58,12 +114,13 @@ CURATED_PROVIDERS: List[Dict[str, Any]] = [
     },
     {
         "slug": "anthropic",
-        "label": "Anthropic Claude",
+        "label": "Anthropic Claude (API Key u OAuth)",
         "category": "cloud",
         "env_var": "ANTHROPIC_API_KEY",
         "alt_env_vars": ["ANTHROPIC_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"],
         "default_base_url": "https://api.anthropic.com",
         "requires_api_key": True,
+        "oauth_id": "anthropic",
         "models": ["claude-sonnet-4-6", "claude-opus-4-8", "claude-haiku-4-5-20251001", "claude-sonnet-5"],
     },
     {
@@ -205,6 +262,8 @@ def get_engine_state(settings: WebSettings, probe_local: bool = True) -> Dict[st
         display_provider = "ollama"
 
     ollama_info = probe_ollama_models() if probe_local else {"reachable": False, "models": []}
+    oauth_list = get_oauth_providers_status(settings)
+    oauth_by_id = {o["id"]: o for o in oauth_list}
 
     providers_out: List[Dict[str, Any]] = []
     for p in CURATED_PROVIDERS:
@@ -217,7 +276,25 @@ def get_engine_state(settings: WebSettings, probe_local: bool = True) -> Dict[st
                 matched_var = var
                 break
 
-        has_credentials = (not p["requires_api_key"]) or bool(matched_val)
+        oauth_id = p.get("oauth_id")
+        oauth_entry = oauth_by_id.get(oauth_id) if oauth_id else None
+        oauth_logged_in = bool(oauth_entry and oauth_entry["status"].get("logged_in"))
+
+        if p["category"] == "subscription":
+            has_credentials = oauth_logged_in or bool(matched_val)
+            key_hint = (
+                (oauth_entry["status"].get("token_preview") or "OAuth")
+                if oauth_logged_in
+                else (_mask_secret(matched_val) if matched_val else "")
+            )
+        else:
+            has_credentials = (not p["requires_api_key"]) or bool(matched_val) or oauth_logged_in
+            key_hint = (
+                _mask_secret(matched_val)
+                if matched_val
+                else ((oauth_entry["status"].get("token_preview") or "OAuth") if oauth_logged_in else "")
+            )
+
         model_list = list(p["models"])
         if p["slug"] == "ollama" and ollama_info["models"]:
             installed_names = [m["name"] for m in ollama_info["models"] if m["compatible"]]
@@ -233,8 +310,10 @@ def get_engine_state(settings: WebSettings, probe_local: bool = True) -> Dict[st
                 "category": p["category"],
                 "env_var": matched_var,
                 "requires_api_key": p["requires_api_key"],
+                "oauth_id": oauth_id or "",
+                "oauth_logged_in": oauth_logged_in,
                 "has_credentials": has_credentials,
-                "key_hint": _mask_secret(matched_val) if matched_val else "",
+                "key_hint": key_hint,
                 "default_base_url": p["default_base_url"],
                 "models": model_list,
             }
@@ -249,6 +328,7 @@ def get_engine_state(settings: WebSettings, probe_local: bool = True) -> Dict[st
             "context_length": active_ctx,
         },
         "providers": providers_out,
+        "oauth_providers": oauth_list,
         "ollama": ollama_info,
         "min_context_length": MIN_HERMES_CONTEXT,
     }
@@ -404,13 +484,24 @@ def switch_engine(
         target_env_var = (descriptor["env_var"] if descriptor and descriptor["env_var"] else "OPENAI_API_KEY")
         _upsert_dotenv_var(env_path, target_env_var, api_key.strip())
 
-    # Validate credentials exist when provider requires an API key
-    if descriptor and descriptor["requires_api_key"]:
+    # Validate credentials exist when provider requires API key or OAuth login
+    oauth_by_id = {o["id"]: o for o in get_oauth_providers_status(settings)}
+    oauth_id = descriptor.get("oauth_id") if descriptor else None
+    oauth_logged_in = bool(oauth_id and oauth_by_id.get(oauth_id, {}).get("status", {}).get("logged_in"))
+
+    if descriptor and descriptor["category"] == "subscription" and not oauth_logged_in:
         dotenv = parse_dotenv_file(env_path)
         env_candidates = [descriptor["env_var"], *descriptor["alt_env_vars"]]
         if not any(dotenv.get(v, "").strip() for v in env_candidates if v):
             raise ValueError(
-                f"Falta configurar {descriptor['env_var']} para {descriptor['label']}."
+                f"Primero conecta tu cuenta de {descriptor['label']} desde la sección de Cuentas / Suscripciones."
+            )
+    elif descriptor and descriptor["requires_api_key"] and not oauth_logged_in:
+        dotenv = parse_dotenv_file(env_path)
+        env_candidates = [descriptor["env_var"], *descriptor["alt_env_vars"]]
+        if not any(dotenv.get(v, "").strip() for v in env_candidates if v):
+            raise ValueError(
+                f"Falta configurar {descriptor['env_var']} (o iniciar sesión OAuth) para {descriptor['label']}."
             )
 
     cfg_path = settings.profile_dir / "config.yaml"

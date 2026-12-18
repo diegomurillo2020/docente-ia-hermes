@@ -11,7 +11,7 @@
    - **Grafo interactivo** (pan, zoom, arrastre de nodos y backlinks) que conecta perfil, entradas `§` de `USER.md`/`MEMORY.md`, asignaturas, competencias `0–4`, errores `E1–E5`, metas y especializaciones `skills/` + `KNOWLEDGE/`.
    - **Bóveda y Memoria:** gestión individual de recuerdos `§` (añadir/olvidar con control de presupuesto `1375`/`2200` chars) y editor Markdown directo para `STUDENT_STATE/*.md`.
 3. **Mi Información:** Vista consolidada y transparente de todo lo que SAIA-HERMES sabe sobre el estudiante (carrera, asignaturas, observaciones pedagógicas, competencias, errores y memoria activa).
-4. **Motor LLM:** Cambio en vivo entre proveedores Cloud (`Kimi`, `Gemini`, `DeepSeek`, `Anthropic`, `OpenAI`, `Qwen`, `xAI`, `OpenRouter`) y modelos locales con **Ollama** (detección automática en `127.0.0.1:11434` verificando ventana `≥ 64K`), con reinicio automático del gateway.
+4. **Motor LLM:** Cambio en vivo entre planes con inicio de sesión OAuth oficial (**ChatGPT Plus/Pro `openai-codex`**, **Anthropic OAuth PKCE**, **SuperGrok `xai-oauth`**, **Nous Portal**, **MiniMax OAuth**, **Qwen CLI**), proveedores Cloud con API Key (`Kimi`, `Gemini`, `DeepSeek`, `Anthropic`, `OpenAI`, `Qwen`, `xAI`, `OpenRouter`) y modelos locales gratuitos con **Ollama** (detección automática en `127.0.0.1:11434` verificando ventana `≥ 64K`), con reinicio automático del gateway. *(Nota: DeepSeek no ofrece flujo OAuth para agentes externos y requiere `DEEPSEEK_API_KEY` u Ollama local; Anthropic exige créditos Extra Usage en planes Pro/Max para OAuth externo).*
 
 ---
 

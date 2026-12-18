@@ -426,6 +426,41 @@ class EngineAndVaultTests(unittest.TestCase):
                 self.assertEqual(client.get("/api/saia/graph").status_code, 200)
                 self.assertEqual(client.get("/api/saia/vault").status_code, 200)
                 self.assertEqual(client.get("/api/saia/engine?probe=false").status_code, 200)
+                oauth_resp = client.get("/api/saia/oauth")
+                self.assertEqual(oauth_resp.status_code, 200)
+                oauth_ids = [p["id"] for p in oauth_resp.json()["providers"]]
+                self.assertIn("openai-codex", oauth_ids)
+                self.assertIn("anthropic", oauth_ids)
+                self.assertIn("xai-oauth", oauth_ids)
+
+                pkce_start = client.post("/api/saia/oauth/anthropic/start")
+                self.assertEqual(pkce_start.status_code, 200)
+                self.assertEqual(pkce_start.json()["flow"], "pkce")
+                self.assertIn("claude.ai/oauth/authorize", pkce_start.json()["auth_url"])
+
+    def test_subscription_provider_requires_oauth_unless_logged_in(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = self._settings_in(Path(tmp))
+            with self.assertRaises(ValueError):
+                switch_engine(
+                    settings,
+                    provider="openai-codex",
+                    model="gpt-5.4",
+                    restart_gateway=False,
+                )
+
+            # Simulate CLAUDE_CODE_OAUTH_TOKEN configured in .env for anthropic
+            switch_engine(
+                settings,
+                provider="anthropic",
+                model="claude-sonnet-4-6",
+                api_key="sk-ant-oat01-simulated-token",
+                restart_gateway=False,
+            )
+            state = get_engine_state(settings, probe_local=False)
+            self.assertEqual(state["active"]["provider"], "anthropic")
+            self.assertEqual(state["active"]["model"], "claude-sonnet-4-6")
+            self.assertNotIn("sk-ant-oat01-simulated-token", json.dumps(state))
 
 
 if __name__ == "__main__":

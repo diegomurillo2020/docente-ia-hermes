@@ -126,13 +126,42 @@ export interface StudentStateData {
 export interface ProviderOption {
   slug: string;
   label: string;
-  category: "cloud" | "local";
+  category: "subscription" | "cloud" | "local";
   env_var: string;
   requires_api_key: boolean;
+  oauth_id?: string;
+  oauth_logged_in?: boolean;
   has_credentials: boolean;
   key_hint: string;
   default_base_url: string;
   models: string[];
+}
+
+export interface OAuthProviderInfo {
+  id: string;
+  name: string;
+  flow: "device_code" | "pkce" | "external";
+  docs_url: string;
+  cli_command: string;
+  note: string;
+  status: {
+    logged_in: boolean;
+    source_label: string;
+    token_preview: string | null;
+    disconnectable: boolean;
+    error?: string;
+  };
+}
+
+export interface OAuthStartResponse {
+  session_id: string;
+  provider: string;
+  flow: "device_code" | "pkce";
+  auth_url?: string;
+  user_code?: string;
+  verification_url?: string;
+  expires_in: number;
+  poll_interval?: number;
 }
 
 export interface OllamaModelInfo {
@@ -152,6 +181,7 @@ export interface EngineState {
     context_length: number | null;
   };
   providers: ProviderOption[];
+  oauth_providers?: OAuthProviderInfo[];
   ollama: {
     reachable: boolean;
     models: OllamaModelInfo[];

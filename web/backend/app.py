@@ -24,6 +24,13 @@ from web.backend.memory_vault import (
     get_vault_documents,
     save_vault_document,
 )
+from web.backend.oauth_manager import (
+    disconnect_oauth_provider,
+    get_oauth_providers_status,
+    poll_oauth_session,
+    start_oauth_flow,
+    submit_anthropic_pkce,
+)
 from web.backend.saia_parser import parse_skills, parse_student_state, parse_teaching_modes
 
 _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
@@ -89,6 +96,11 @@ class VaultSavePayload(BaseModel):
 class MemoryEntryPayload(BaseModel):
     source: str
     text: str = Field(min_length=1)
+
+
+class OAuthSubmitPayload(BaseModel):
+    session_id: str = Field(min_length=1)
+    code: str = Field(min_length=1)
 
 
 def _validate_identifier(value: str, label: str = "id") -> str:
@@ -269,6 +281,54 @@ def create_app(
             return JSONResponse(result, status_code=200)
         except ValueError as exc:
             return JSONResponse({"error": {"message": str(exc), "code": "invalid_engine"}}, status_code=400)
+
+    @app.get("/api/saia/oauth")
+    async def get_saia_oauth() -> Dict[str, Any]:
+        return {"providers": get_oauth_providers_status(resolved)}
+
+    @app.post("/api/saia/oauth/{provider_id}/start")
+    async def post_saia_oauth_start(provider_id: str) -> JSONResponse:
+        clean_pid = _validate_identifier(provider_id, "provider_id")
+        try:
+            res = await start_oauth_flow(resolved, clean_pid)
+            return JSONResponse(res, status_code=200)
+        except ValueError as exc:
+            return JSONResponse({"error": {"message": str(exc), "code": "oauth_invalid"}}, status_code=400)
+        except Exception as exc:
+            return JSONResponse({"error": {"message": str(exc), "code": "oauth_start_failed"}}, status_code=500)
+
+    @app.post("/api/saia/oauth/{provider_id}/submit")
+    async def post_saia_oauth_submit(provider_id: str, payload: OAuthSubmitPayload) -> JSONResponse:
+        clean_pid = _validate_identifier(provider_id, "provider_id")
+        if clean_pid != "anthropic":
+            return JSONResponse(
+                {"error": {"message": "Este proveedor no usa envío manual de código PKCE.", "code": "oauth_invalid"}},
+                status_code=400,
+            )
+        try:
+            res = submit_anthropic_pkce(resolved, payload.session_id, payload.code)
+            return JSONResponse(res, status_code=200)
+        except ValueError as exc:
+            return JSONResponse({"error": {"message": str(exc), "code": "oauth_invalid"}}, status_code=400)
+
+    @app.get("/api/saia/oauth/{provider_id}/poll/{session_id}")
+    async def get_saia_oauth_poll(provider_id: str, session_id: str) -> JSONResponse:
+        clean_pid = _validate_identifier(provider_id, "provider_id")
+        clean_sid = _validate_identifier(session_id, "session_id")
+        try:
+            res = poll_oauth_session(clean_pid, clean_sid)
+            return JSONResponse(res, status_code=200)
+        except ValueError as exc:
+            return JSONResponse({"error": {"message": str(exc), "code": "oauth_not_found"}}, status_code=404)
+
+    @app.delete("/api/saia/oauth/{provider_id}")
+    async def delete_saia_oauth(provider_id: str) -> JSONResponse:
+        clean_pid = _validate_identifier(provider_id, "provider_id")
+        try:
+            res = disconnect_oauth_provider(resolved, clean_pid)
+            return JSONResponse(res, status_code=200)
+        except ValueError as exc:
+            return JSONResponse({"error": {"message": str(exc), "code": "oauth_invalid"}}, status_code=400)
 
     @app.get("/api/saia/vault")
     async def get_saia_vault() -> Dict[str, Any]:
