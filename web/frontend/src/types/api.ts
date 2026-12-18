@@ -132,3 +132,9 @@ export interface ChatMessage {
   interrupted?: boolean;
   error?: boolean;
 }
+
+export interface PendingApproval {
+  runId: string;
+  command?: string;
+  reason?: string;
+}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
+  Award,
   Bot,
   CheckCircle2,
   ChevronDown,
@@ -16,6 +17,7 @@ import {
 import type {
   ChatMessage,
   SkillsCatalog,
+  StudentStateData,
   TeachingMode,
   ToolActivity,
 } from "../types/api";
@@ -28,6 +30,7 @@ interface ChatAreaProps {
   gatewayReachable: boolean;
   modes: TeachingMode[];
   skillsCatalog: SkillsCatalog | null;
+  studentState: StudentStateData | null;
   selectedMode: string;
   selectedSkill: string;
   onChangeMode: (mode: string) => void;
@@ -35,6 +38,7 @@ interface ChatAreaProps {
   onSendMessage: (text: string) => void;
   onStopStreaming: () => void;
   onOpenSidebar: () => void;
+  onOpenProgress: () => void;
   errorBanner: string | null;
   onDismissError: () => void;
 }
@@ -124,6 +128,7 @@ export function ChatArea({
   gatewayReachable,
   modes,
   skillsCatalog,
+  studentState,
   selectedMode,
   selectedSkill,
   onChangeMode,
@@ -131,12 +136,23 @@ export function ChatArea({
   onSendMessage,
   onStopStreaming,
   onOpenSidebar,
+  onOpenProgress,
   errorBanner,
   onDismissError,
 }: ChatAreaProps) {
   const [input, setInput] = useState("");
+  const [careerInput, setCareerInput] = useState("");
+  const [subjectInput, setSubjectInput] = useState("");
+  const [goalInput, setGoalInput] = useState("");
   const endRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const realCompCount = studentState?.has_real_competencies
+    ? studentState.competencies.length
+    : 0;
+  const activeErrorCount = (studentState?.recurrent_errors ?? []).filter(
+    (e) => !e.status.toLowerCase().includes("superado")
+  ).length;
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -158,6 +174,16 @@ export function ChatArea({
       textareaRef.current.style.height = "auto";
       textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 180)}px`;
     }
+  };
+
+  const handleStartOnboarding = () => {
+    if (isStreaming || !gatewayReachable) return;
+    const career = careerInput.trim() || "Carrera universitaria";
+    const subject = subjectInput.trim() || "mi asignatura principal";
+    const goal = goalInput.trim() || "dominar los fundamentos y preparar evaluaciones";
+    onSendMessage(
+      `Hola SAIA-HERMES. Estudio ${career}; actualmente curso ${subject} y mi meta es ${goal}. Registra mi perfil académico y hazme el diagnóstico inicial de Nivel 0.`
+    );
   };
 
   return (
@@ -213,6 +239,23 @@ export function ChatArea({
             </select>
           </div>
         </div>
+
+        <button
+          type="button"
+          className="header-progress-btn"
+          onClick={onOpenProgress}
+          title="Ver competencias, perfil y repaso espaciado"
+        >
+          <Award size={15} />
+          <span>
+            {realCompCount > 0
+              ? `Competencias (${realCompCount})`
+              : "Mi progreso"}
+          </span>
+          {activeErrorCount > 0 && (
+            <span className="header-error-badge">{activeErrorCount}</span>
+          )}
+        </button>
       </header>
 
       {!gatewayReachable && (
@@ -251,6 +294,47 @@ export function ChatArea({
               Tu segundo docente universitario adaptativo en Matemáticas, Física,
               Química, Computación, Ingenierías e Investigación Científica.
             </p>
+
+            {studentState?.profile.is_template && (
+              <div className="onboarding-card">
+                <div className="onboarding-head">
+                  <strong>Configura tu ficha académica (Diagnóstico Nivel 0)</strong>
+                  <span>
+                    Opcional · Solo guarda datos académicos en <code>STUDENT_STATE/</code>
+                  </span>
+                </div>
+                <div className="onboarding-fields">
+                  <input
+                    type="text"
+                    placeholder="Carrera y semestre (ej. Ing. Sistemas, 3.er sem)"
+                    value={careerInput}
+                    onChange={(e) => setCareerInput(e.target.value)}
+                  />
+                  <input
+                    type="text"
+                    placeholder="Asignatura actual (ej. Cálculo II, Física II)"
+                    value={subjectInput}
+                    onChange={(e) => setSubjectInput(e.target.value)}
+                  />
+                  <input
+                    type="text"
+                    placeholder="Meta (ej. preparar primer parcial)"
+                    value={goalInput}
+                    onChange={(e) => setGoalInput(e.target.value)}
+                  />
+                </div>
+                <button
+                  type="button"
+                  className="onboarding-submit-btn"
+                  disabled={!gatewayReachable || isStreaming}
+                  onClick={handleStartOnboarding}
+                >
+                  <Sparkles size={15} />
+                  <span>Guardar perfil e iniciar diagnóstico</span>
+                </button>
+              </div>
+            )}
+
             <div className="quick-prompts-grid">
               {QUICK_PROMPTS.map((item) => (
                 <button

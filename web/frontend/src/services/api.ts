@@ -78,6 +78,17 @@ export const api = {
     );
     return res.data ?? [];
   },
+
+  approveRun: async (
+    runId: string,
+    choice: "once" | "session" | "always" | "deny"
+  ): Promise<void> => {
+    await fetchJson(`/api/runs/${encodeURIComponent(runId)}/approval`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ choice }),
+    });
+  },
 };
 
 export interface StreamHandlers {
@@ -86,6 +97,11 @@ export interface StreamHandlers {
     eventType: "tool.started" | "tool.completed" | "tool.failed" | "tool.progress",
     payload: { tool_name?: string; preview?: string }
   ) => void;
+  onApprovalRequest?: (payload: {
+    run_id: string;
+    command?: string;
+    reason?: string;
+  }) => void;
   onCompleted: (content: string) => void;
   onError: (message: string) => void;
   onDone: () => void;
@@ -158,6 +174,15 @@ export async function streamChatMessage(
         tool_name: typeof parsed.tool_name === "string" ? parsed.tool_name : undefined,
         preview: typeof parsed.preview === "string" ? parsed.preview : undefined,
       });
+    } else if (eventName === "approval.request") {
+      const runId = typeof parsed.run_id === "string" ? parsed.run_id : "";
+      if (runId && handlers.onApprovalRequest) {
+        handlers.onApprovalRequest({
+          run_id: runId,
+          command: typeof parsed.command === "string" ? parsed.command : undefined,
+          reason: typeof parsed.reason === "string" ? parsed.reason : undefined,
+        });
+      }
     } else if (eventName === "assistant.completed") {
       completedReceived = true;
       const content = typeof parsed.content === "string" ? parsed.content : "";

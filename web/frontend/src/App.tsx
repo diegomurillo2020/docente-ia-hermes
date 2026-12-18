@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ApprovalModal } from "./components/ApprovalModal";
 import { ChatArea } from "./components/ChatArea";
+import { ProgressDrawer } from "./components/ProgressDrawer";
 import { Sidebar } from "./components/Sidebar";
 import { api, streamChatMessage } from "./services/api";
 import type {
   ChatMessage,
   HermesSession,
+  PendingApproval,
   RawSessionMessage,
   SaiaStatus,
   SkillsCatalog,
+  StudentStateData,
   TeachingMode,
   ToolActivity,
 } from "./types/api";
@@ -57,6 +61,11 @@ export function App() {
   const [status, setStatus] = useState<SaiaStatus | null>(null);
   const [modes, setModes] = useState<TeachingMode[]>([]);
   const [skillsCatalog, setSkillsCatalog] = useState<SkillsCatalog | null>(null);
+  const [studentState, setStudentState] = useState<StudentStateData | null>(null);
+  const [progressOpen, setProgressOpen] = useState(false);
+  const [isLoadingProgress, setIsLoadingProgress] = useState(false);
+  const [pendingApproval, setPendingApproval] = useState<PendingApproval | null>(null);
+  const [isSubmittingApproval, setIsSubmittingApproval] = useState(false);
 
   const [sessions, setSessions] = useState<HermesSession[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
@@ -94,8 +103,21 @@ export function App() {
     }
   }, []);
 
+  const refreshStudentState = useCallback(async () => {
+    setIsLoadingProgress(true);
+    try {
+      const st = await api.getStudentState();
+      setStudentState(st);
+    } catch {
+      // Keep existing snapshot if transiently unreachable
+    } finally {
+      setIsLoadingProgress(false);
+    }
+  }, []);
+
   useEffect(() => {
     void refreshStatus();
+    void refreshStudentState();
     api.getModes().then((res) => setModes(res.modes)).catch(() => {});
     api.getSkills().then(setSkillsCatalog).catch(() => {});
     void refreshSessions();
@@ -104,7 +126,7 @@ export function App() {
       void refreshStatus();
     }, 15000);
     return () => window.clearInterval(timer);
-  }, [refreshSessions, refreshStatus]);
+  }, [refreshSessions, refreshStatus, refreshStudentState]);
 
   const loadSession = async (sessionId: string) => {
     setActiveSessionId(sessionId);
@@ -245,6 +267,13 @@ export function App() {
               })
             );
           },
+          onApprovalRequest: (req) => {
+            setPendingApproval({
+              runId: req.run_id,
+              command: req.command,
+              reason: req.reason,
+            });
+          },
           onCompleted: (finalContent) => {
             setMessages((prev) =>
               prev.map((m) =>
@@ -257,6 +286,7 @@ export function App() {
                   : m
               )
             );
+            void refreshStudentState();
           },
           onError: (msg) => {
             setErrorBanner(msg);
@@ -272,6 +302,7 @@ export function App() {
                 m.id === assistantMsgId ? { ...m, isStreaming: false } : m
               )
             );
+            void refreshStudentState();
           },
         },
         controller.signal
@@ -304,6 +335,27 @@ export function App() {
     abortRef.current?.abort();
   };
 
+  const handleApprovalDecision = async (choice: "once" | "session" | "deny") => {
+    if (!pendingApproval) return;
+    setIsSubmittingApproval(true);
+    try {
+      await api.approveRun(pendingApproval.runId, choice);
+      setPendingApproval(null);
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : "No se pudo enviar la aprobación.");
+      setPendingApproval(null);
+    } finally {
+      setIsSubmittingApproval(false);
+    }
+  };
+
+  const handleStartDiagnostic = () => {
+    handleNewSession();
+    void handleSendMessage(
+      "Hola SAIA-HERMES. Quiero registrar mi ficha académica e iniciar mi diagnóstico inicial (Nivel 0). Pregúntame mi carrera, semestre y asignaturas actuales."
+    );
+  };
+
   return (
     <div className="app-shell">
       <Sidebar
@@ -318,6 +370,10 @@ export function App() {
         onRenameSession={handleRenameSession}
         onDeleteSession={handleDeleteSession}
         onToggleTheme={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+        onOpenProgress={() => {
+          void refreshStudentState();
+          setProgressOpen(true);
+        }}
       />
 
       <ChatArea
@@ -327,6 +383,7 @@ export function App() {
         gatewayReachable={status?.gateway_reachable ?? true}
         modes={modes}
         skillsCatalog={skillsCatalog}
+        studentState={studentState}
         selectedMode={selectedMode}
         selectedSkill={selectedSkill}
         onChangeMode={setSelectedMode}
@@ -334,8 +391,27 @@ export function App() {
         onSendMessage={handleSendMessage}
         onStopStreaming={handleStopStreaming}
         onOpenSidebar={() => setSidebarOpen(true)}
+        onOpenProgress={() => {
+          void refreshStudentState();
+          setProgressOpen(true);
+        }}
         errorBanner={errorBanner}
         onDismissError={() => setErrorBanner(null)}
+      />
+
+      <ProgressDrawer
+        isOpen={progressOpen}
+        isLoading={isLoadingProgress}
+        studentState={studentState}
+        onClose={() => setProgressOpen(false)}
+        onRefresh={() => void refreshStudentState()}
+        onStartDiagnostic={handleStartDiagnostic}
+      />
+
+      <ApprovalModal
+        approval={pendingApproval}
+        isSubmitting={isSubmittingApproval}
+        onDecide={(choice) => void handleApprovalDecision(choice)}
       />
     </div>
   );
