@@ -221,6 +221,40 @@ class WebBffTests(unittest.TestCase):
         self.assertIn("Tutor socrático", ctx)
         self.assertIn("calculus", ctx)
 
+    def test_spa_blocks_path_traversal_and_unknown_api_routes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            dist = tmp_path / "dist"
+            dist.mkdir()
+            (dist / "index.html").write_text("<html>SAIA-WEB</html>", encoding="utf-8")
+            # Secret file outside dist/
+            (tmp_path / "secret.txt").write_text("DO_NOT_LEAK", encoding="utf-8")
+
+            settings = WebSettings(
+                repo_root=REPO_ROOT,
+                profile_name="saia-hermes",
+                profile_dir=tmp_path,
+                api_base_url="http://127.0.0.1:8642",
+                api_key="secret-key-never-leak",
+                web_host="127.0.0.1",
+                web_port=8780,
+                session_key="saia-web-test-key",
+                model_name="kimi-k2.6",
+                provider_name="kimi-coding",
+                frontend_dist_dir=dist,
+            )
+            app = create_app(settings=settings)
+            with TestClient(app) as client:
+                r = client.get("/../secret.txt")
+                self.assertNotIn("DO_NOT_LEAK", r.text)
+
+                api_404 = client.get("/api/nonexistent")
+                self.assertEqual(api_404.status_code, 404)
+
+                skills_resp = client.get("/api/saia/skills")
+                self.assertEqual(skills_resp.status_code, 200)
+                self.assertNotIn("secret-key-never-leak", skills_resp.text)
+
 
 if __name__ == "__main__":
     unittest.main()

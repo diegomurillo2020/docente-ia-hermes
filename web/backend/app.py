@@ -372,7 +372,7 @@ def create_app(
         candidate = (dist_dir / full_path).resolve()
         if (
             dist_dir.is_dir()
-            and str(candidate).startswith(str(dist_dir))
+            and candidate.is_relative_to(dist_dir.resolve())
             and candidate.is_file()
         ):
             return FileResponse(candidate)

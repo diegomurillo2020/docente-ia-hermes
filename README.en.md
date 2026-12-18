@@ -20,6 +20,11 @@ saia-hermes model   # Choose your provider/model (>= 64K context)
 saia-hermes chat    # Start an interactive tutoring session
 ```
 
+> **Prefer a modern web chat app with a 1-click launcher?** See [DOCS/WEB_APP.md](./DOCS/WEB_APP.md):
+> ```bash
+> bash scripts/install_desktop_launcher.sh && saia-hermes-web
+> ```
+
 ---
 
 ## Table of Contents
@@ -142,6 +147,7 @@ saia-hermes --provider deepseek -m deepseek-chat chat
 | [ASSESSMENT/README.md](./ASSESSMENT/README.md) | Diagnostic, formative/summative, anti-memorization generator (`Q1–Q4`), rubrics | Phase 8 |
 | [TESTS/TEST_CASES.md](./TESTS/TEST_CASES.md) | 12 required scenarios, disciplinary/memory tests, and KPIs | Phase 9 |
 | [DOCS/INSTALLATION.md](./DOCS/INSTALLATION.md) | Installation, multi-provider setup, curriculum extension, backup guides | Phase 10 |
+| [DOCS/WEB_APP.md](./DOCS/WEB_APP.md) | Student web chat app (`web/`), 1-click launcher (`launch_saia_web.sh`), and desktop entry | Web App |
 | [scripts/setup_hermes_profile.sh](./scripts/setup_hermes_profile.sh) | Portable profile installer + [scripts/saia-hermes.env.example](./scripts/saia-hermes.env.example) | Phase 10 |
 
 ---

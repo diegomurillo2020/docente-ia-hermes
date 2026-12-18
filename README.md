@@ -17,8 +17,13 @@
 git clone https://github.com/diegomurillo2020/docente-ia-hermes.git && cd docente-ia-hermes
 bash scripts/setup_hermes_profile.sh
 saia-hermes model   # Elige tu proveedor y modelo (>= 64K de contexto)
-saia-hermes chat    # Inicia tu sesión docente interactiva
+saia-hermes chat    # Inicia tu sesión docente por terminal
 ```
+
+> **¿Prefieres interfaz web tipo chat con un clic?** Instala el lanzador de aplicación web ([DOCS/WEB_APP.md](./DOCS/WEB_APP.md)):
+> ```bash
+> bash scripts/install_desktop_launcher.sh && saia-hermes-web
+> ```
 
 ---
 
@@ -168,6 +173,7 @@ En tu primera interacción, indica tu carrera, semestre y asignaturas activas (p
 | [ASSESSMENT/README.md](./ASSESSMENT/README.md) | Diagnóstico, formativa/sumativa, generador anti-memorización (`Q1–Q4`), rúbricas y refuerzo | Fase 8 |
 | [TESTS/TEST_CASES.md](./TESTS/TEST_CASES.md) | 12 escenarios obligatorios, pruebas pedagógicas/disciplinares/memoria y KPIs | Fase 9 |
 | [DOCS/INSTALLATION.md](./DOCS/INSTALLATION.md) | Guías de instalación, configuración multi-proveedor, extensión curricular y respaldo | Fase 10 |
+| [DOCS/WEB_APP.md](./DOCS/WEB_APP.md) | Aplicación web estudiantil (`web/`), lanzador de 1 clic (`launch_saia_web.sh`) y acceso `.desktop` | Web App |
 | [scripts/setup_hermes_profile.sh](./scripts/setup_hermes_profile.sh) | Instalador portable de perfil + plantilla [scripts/saia-hermes.env.example](./scripts/saia-hermes.env.example) | Fase 10 |
 
 ---
