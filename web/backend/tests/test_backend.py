@@ -17,6 +17,13 @@ if str(REPO_ROOT) not in sys.path:
 
 from web.backend.app import build_ephemeral_context, create_app
 from web.backend.config import WebSettings
+from web.backend.engine_manager import get_engine_state, switch_engine
+from web.backend.memory_vault import (
+    add_memory_entry,
+    build_obsidian_graph,
+    delete_memory_entry,
+    save_vault_document,
+)
 from web.backend.saia_parser import (
     parse_skills,
     parse_student_state,
@@ -39,12 +46,78 @@ class SaiaParserTests(unittest.TestCase):
         self.assertEqual([m["code"] for m in modes], ["A", "B", "C", "D", "E"])
 
     def test_parses_template_student_state(self) -> None:
-        state = parse_student_state(REPO_ROOT / "STUDENT_STATE")
-        self.assertTrue(state["profile"]["is_template"])
-        self.assertFalse(state["has_real_competencies"])
-        self.assertEqual(state["recurrent_errors"], [])
-        # Ensure fenced ```markdown example in LEARNING_HISTORY.md is ignored
-        self.assertEqual(state["recent_sessions"], [])
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            (tmp_dir / "STUDENT_PROFILE.md").write_text(
+                """# STUDENT_PROFILE.md
+## 1. Ficha del Estudiante (Estado Actual)
+- **Identificador / Alias académico:** *(Sin registrar)*
+- **Institución y Carrera:** *(Sin registrar)*
+- **Ciclo / Semestre actual:** *(Sin registrar)*
+- **Asignaturas activas del periodo:**
+  - *(Ninguna registrada aún)*
+""",
+                encoding="utf-8",
+            )
+            (tmp_dir / "COMPETENCY_TRACKING.md").write_text(
+                """# COMPETENCY_TRACKING.md
+## 2. Matriz de Competencias por Asignatura
+| Asignatura / Área | Competencia específica | Nivel (0–4) | Estado | Evidencias registradas | Última revisión | Próximo repaso |
+|---|---|---|---|---|---|---|
+| *(Ejemplo — Plantilla)* Cálculo I | Derivación | `0` | Pendiente | — | — | — |
+""",
+                encoding="utf-8",
+            )
+            (tmp_dir / "LEARNING_HISTORY.md").write_text(
+                (REPO_ROOT / "STUDENT_STATE" / "LEARNING_HISTORY.md").read_text(encoding="utf-8"),
+                encoding="utf-8",
+            )
+            state = parse_student_state(tmp_dir)
+            self.assertTrue(state["profile"]["is_template"])
+            self.assertFalse(state["has_real_competencies"])
+            self.assertEqual(state["recurrent_errors"], [])
+            # Ensure fenced ```markdown example in LEARNING_HISTORY.md is ignored
+            self.assertEqual(state["recent_sessions"], [])
+
+    def test_parses_concise_agent_authored_student_state(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            (tmp_dir / "STUDENT_PROFILE.md").write_text(
+                """# Perfil del Estudiante
+- Carrera: Ingenieria de Sistemas
+- Asignatura activa: Fisica I (preparacion primer parcial)
+- Semestre/ano: no especificado
+- Modalidad preferida: paso a paso, espanol tecnico
+
+## Observaciones pedagogicas
+- Requiere nivelacion en trigonometria.
+""",
+                encoding="utf-8",
+            )
+            (tmp_dir / "COMPETENCY_TRACKING.md").write_text(
+                """# COMPETENCY_TRACKING.md
+## Fisica I — Mecanica
+| Competencia | Nivel | Evidencia | Fecha |
+|---|---|---|---|
+| C1 Modelado dinamico | 1 — Conocimiento inicial | Diagnostico Nivel 0 | 2026-12-17 |
+
+## Errores recurrentes detectados
+- E1 (vacios de prerrequisito): trigonometria basica.
+
+## Proxima meta inmediata
+- Puente de nivelacion 3-4-5.
+""",
+                encoding="utf-8",
+            )
+            state = parse_student_state(tmp_dir)
+            self.assertFalse(state["profile"]["is_template"])
+            self.assertEqual(state["profile"]["institution_career"], "Ingenieria de Sistemas")
+            self.assertEqual(state["profile"]["active_subjects"], ["Fisica I (preparacion primer parcial)"])
+            self.assertEqual(state["profile"]["observations"], ["Requiere nivelacion en trigonometria."])
+            self.assertTrue(state["has_real_competencies"])
+            self.assertEqual(state["competencies"][0]["level"], 1)
+            self.assertEqual(state["recurrent_errors"][0]["code"], "E1")
+            self.assertEqual(state["immediate_goals"], ["Puente de nivelacion 3-4-5."])
 
     def test_parses_populated_student_state(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -254,6 +327,105 @@ class WebBffTests(unittest.TestCase):
                 skills_resp = client.get("/api/saia/skills")
                 self.assertEqual(skills_resp.status_code, 200)
                 self.assertNotIn("secret-key-never-leak", skills_resp.text)
+
+
+class EngineAndVaultTests(unittest.TestCase):
+    def _settings_in(self, base: Path) -> WebSettings:
+        profile_dir = base / "profile"
+        (profile_dir / "memories").mkdir(parents=True)
+        (profile_dir / ".env").write_text("KIMI_API_KEY=sk-kimi-secret-1234\n", encoding="utf-8")
+        (profile_dir / "config.yaml").write_text(
+            "model:\n  default: kimi-k2.6\n  provider: kimi-coding\n",
+            encoding="utf-8",
+        )
+        (profile_dir / "memories" / "USER.md").write_text("Carrera: Sistemas", encoding="utf-8")
+        (profile_dir / "memories" / "MEMORY.md").write_text("Calculo: Nivel 2", encoding="utf-8")
+
+        repo_copy = base / "repo"
+        (repo_copy / "STUDENT_STATE").mkdir(parents=True)
+        (repo_copy / "STUDENT_STATE" / "STUDENT_PROFILE.md").write_text(
+            "# Perfil\n- Carrera: Sistemas\n- Asignatura activa: Calculo I\n",
+            encoding="utf-8",
+        )
+        (repo_copy / "STUDENT_STATE" / "COMPETENCY_TRACKING.md").write_text(
+            "# Comp\n## Calculo I\n| Competencia | Nivel | Evidencia | Fecha |\n|---|---|---|---|\n| Limites | 2 | Guia | 2026-12-17 |\n",
+            encoding="utf-8",
+        )
+        (repo_copy / "STUDENT_STATE" / "LEARNING_HISTORY.md").write_text("# Hist\n", encoding="utf-8")
+        return WebSettings(
+            repo_root=repo_copy,
+            profile_name="saia-hermes",
+            profile_dir=profile_dir,
+            api_base_url="http://127.0.0.1:8642",
+            api_key="test-api-key",
+            web_host="127.0.0.1",
+            web_port=8780,
+            session_key="test-session",
+            model_name="kimi-k2.6",
+            provider_name="kimi-coding",
+            frontend_dist_dir=base / "missing_dist",
+        )
+
+    def test_engine_switch_masks_secrets_and_supports_ollama(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = self._settings_in(Path(tmp))
+            state = get_engine_state(settings, probe_local=False)
+            self.assertEqual(state["active"]["model"], "kimi-k2.6")
+            self.assertNotIn("sk-kimi-secret-1234", json.dumps(state))
+
+            # Switch to local Ollama without API key
+            res = switch_engine(
+                settings,
+                provider="ollama",
+                model="saia-llama8b",
+                restart_gateway=False,
+            )
+            self.assertTrue(res["updated"])
+            self.assertEqual(res["engine"]["active"]["provider"], "custom")
+            self.assertEqual(res["engine"]["active"]["display_provider"], "ollama")
+            self.assertEqual(res["engine"]["active"]["context_length"], 65536)
+
+            # Switching to deepseek without key fails cleanly
+            with self.assertRaises(ValueError):
+                switch_engine(settings, provider="deepseek", model="deepseek-chat", restart_gateway=False)
+
+            # Providing key saves it in .env and never leaks raw key
+            res2 = switch_engine(
+                settings,
+                provider="deepseek",
+                model="deepseek-chat",
+                api_key="sk-ds-9876",
+                restart_gateway=False,
+            )
+            self.assertEqual(res2["engine"]["active"]["provider"], "deepseek")
+            self.assertIsNone(res2["engine"]["active"]["context_length"])
+            self.assertNotIn("sk-ds-9876", json.dumps(res2))
+
+    def test_obsidian_vault_memory_crud_and_graph(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = self._settings_in(Path(tmp))
+            added = add_memory_entry(settings, "user_memory", "Prefiere pistas antes de formulas")
+            self.assertTrue(added["added"])
+            self.assertEqual(len(added["memories"]["user_memory"]["entries"]), 2)
+
+            deleted = delete_memory_entry(settings, "user_memory", 0)
+            self.assertTrue(deleted["deleted"])
+            self.assertEqual(len(deleted["memories"]["user_memory"]["entries"]), 1)
+
+            with self.assertRaises(ValueError):
+                save_vault_document(settings, "user_memory", "x" * 1500)
+            with self.assertRaises(ValueError):
+                save_vault_document(settings, "knowledge:anything.md", "nope")
+
+            graph = build_obsidian_graph(settings)
+            self.assertGreaterEqual(graph["stats"]["total_nodes"], 4)
+            self.assertGreaterEqual(graph["stats"]["total_edges"], 3)
+
+            app = create_app(settings=settings)
+            with TestClient(app) as client:
+                self.assertEqual(client.get("/api/saia/graph").status_code, 200)
+                self.assertEqual(client.get("/api/saia/vault").status_code, 200)
+                self.assertEqual(client.get("/api/saia/engine?probe=false").status_code, 200)
 
 
 if __name__ == "__main__":

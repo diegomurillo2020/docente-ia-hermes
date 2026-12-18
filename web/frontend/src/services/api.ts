@@ -1,10 +1,14 @@
 import type {
+  EngineState,
+  GraphData,
+  HermesMemories,
   HermesSession,
   RawSessionMessage,
   SaiaStatus,
   SkillsCatalog,
   StudentStateData,
   TeachingMode,
+  VaultResponse,
 } from "../types/api";
 
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
@@ -37,6 +41,54 @@ export const api = {
   getModes: () => fetchJson<{ modes: TeachingMode[] }>("/api/saia/modes"),
 
   getStudentState: () => fetchJson<StudentStateData>("/api/saia/student-state"),
+
+  getEngine: (probe = true) =>
+    fetchJson<EngineState>(`/api/saia/engine?probe=${probe ? "true" : "false"}`),
+
+  switchEngine: (payload: {
+    provider: string;
+    model: string;
+    base_url?: string;
+    context_length?: number;
+    api_key?: string;
+    restart_gateway?: boolean;
+  }) =>
+    fetchJson<{
+      updated: boolean;
+      engine: EngineState;
+      restart: { restarted: boolean; gateway_running: boolean; warning?: string };
+    }>("/api/saia/engine", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+
+  getVault: () => fetchJson<VaultResponse>("/api/saia/vault"),
+
+  saveVaultDoc: (docId: string, content: string) =>
+    fetchJson<{ saved: boolean; doc_id: string; chars_used: number; char_limit: number | null }>(
+      `/api/saia/vault/${encodeURIComponent(docId)}`,
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content }),
+      }
+    ),
+
+  addMemoryEntry: (source: "user_memory" | "agent_memory", text: string) =>
+    fetchJson<{ added: boolean; memories: HermesMemories }>("/api/saia/memory-entry", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ source, text }),
+    }),
+
+  deleteMemoryEntry: (source: "user_memory" | "agent_memory", index: number) =>
+    fetchJson<{ deleted: boolean; memories: HermesMemories }>(
+      `/api/saia/memory-entry/${encodeURIComponent(source)}/${index}`,
+      { method: "DELETE" }
+    ),
+
+  getGraph: () => fetchJson<GraphData>("/api/saia/graph"),
 
   listSessions: async (): Promise<HermesSession[]> => {
     const res = await fetchJson<{ data?: HermesSession[] }>(

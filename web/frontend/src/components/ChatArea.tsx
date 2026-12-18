@@ -1,21 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
-  Award,
-  Bot,
+  ArrowRight,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Cpu,
   Loader2,
   Menu,
+  Network,
   Send,
-  Sparkles,
   Square,
-  User,
   Wrench,
 } from "lucide-react";
 import type {
   ChatMessage,
+  SaiaStatus,
   SkillsCatalog,
   StudentStateData,
   TeachingMode,
@@ -27,7 +27,7 @@ interface ChatAreaProps {
   messages: ChatMessage[];
   isLoadingMessages: boolean;
   isStreaming: boolean;
-  gatewayReachable: boolean;
+  status: SaiaStatus | null;
   modes: TeachingMode[];
   skillsCatalog: SkillsCatalog | null;
   studentState: StudentStateData | null;
@@ -38,40 +38,31 @@ interface ChatAreaProps {
   onSendMessage: (text: string) => void;
   onStopStreaming: () => void;
   onOpenSidebar: () => void;
-  onOpenProgress: () => void;
+  onOpenEngine: () => void;
+  onOpenGraph: () => void;
   errorBanner: string | null;
   onDismissError: () => void;
 }
 
-const QUICK_PROMPTS = [
+const STUDY_STARTERS = [
   {
-    label: "Diagnóstico inicial",
-    prompt:
-      "Hola, quiero iniciar mi acompañamiento académico. Diagnostica mi nivel en mi materia actual antes de empezar.",
+    title: "Retomar estudio y nivelación",
+    prompt: "Retomemos mi plan actual y empecemos con la siguiente meta de aprendizaje.",
   },
   {
-    label: "Explicar desde cero (Modo A)",
+    title: "Explicación paso a paso (Modo A)",
     prompt:
-      "Explícame paso a paso el tema que necesito estudiar hoy, comprobando primero mis bases y cerrando con una pregunta corta.",
+      "Explícame el fundamento del tema que voy a estudiar hoy, verificando mis bases antes de avanzar.",
   },
   {
-    label: "Tutoría socrática (Modo B)",
+    title: "Tutoría guiada por preguntas (Modo B)",
     prompt:
-      "Estoy atascado en un ejercicio. Guíame con preguntas focalizadas sin darme la respuesta hecha; te comparto mi intento:",
+      "Tengo este intento de solución y me trabé en un paso. Guíame sin darme la respuesta hecha:",
   },
   {
-    label: "Simulacro con rúbrica (Modo D)",
+    title: "Simulacro con rúbrica (Modo D)",
     prompt:
-      "Prepárame un simulacro corto de 3 preguntas progresivas sin pistas hasta que entregue mis respuestas, y evalúame con rúbrica.",
-  },
-  {
-    label: "Retomar clase anterior",
-    prompt: "Retomemos la última asignatura que trabajamos y revisemos qué sigue.",
-  },
-  {
-    label: "Cerrar sesión y guardar",
-    prompt:
-      "Cerremos la sesión por hoy: actualiza mi seguimiento de competencias y agenda el próximo repaso espaciado.",
+      "Hazme un simulacro corto de 3 preguntas progresivas sin pistas hasta que responda, y califícalo con rúbrica.",
   },
 ];
 
@@ -90,27 +81,25 @@ function ToolActivitiesPill({ activities }: { activities: ToolActivity[] }) {
         onClick={() => setExpanded((prev) => !prev)}
       >
         {running ? (
-          <Loader2 size={14} className="spin" />
+          <Loader2 size={13} className="spin" />
         ) : (
-          <CheckCircle2 size={14} className="tool-ok-icon" />
+          <CheckCircle2 size={13} className="tool-ok-icon" />
         )}
         <span>
           {running
             ? `${latest.label}…`
-            : `${activities.length} paso${activities.length > 1 ? "s" : ""} docente${
-                activities.length > 1 ? "s" : ""
-              } verificado${activities.length > 1 ? "s" : ""}`}
+            : `${activities.length} consulta${activities.length > 1 ? "s" : ""} al núcleo docente`}
         </span>
-        {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+        {expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
       </button>
 
       {expanded && (
         <ul className="tool-activity-list">
           {activities.map((act) => (
             <li key={act.id} className={`tool-item tool-${act.status}`}>
-              <Wrench size={12} />
+              <Wrench size={11} />
               <span>
-                <strong>{act.label}</strong> <code>({act.toolName})</code>
+                <strong>{act.label}</strong> <code>{act.toolName}</code>
                 {act.preview ? ` — ${act.preview}` : ""}
               </span>
             </li>
@@ -125,7 +114,7 @@ export function ChatArea({
   messages,
   isLoadingMessages,
   isStreaming,
-  gatewayReachable,
+  status,
   modes,
   skillsCatalog,
   studentState,
@@ -136,7 +125,8 @@ export function ChatArea({
   onSendMessage,
   onStopStreaming,
   onOpenSidebar,
-  onOpenProgress,
+  onOpenEngine,
+  onOpenGraph,
   errorBanner,
   onDismissError,
 }: ChatAreaProps) {
@@ -147,12 +137,9 @@ export function ChatArea({
   const endRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
-  const realCompCount = studentState?.has_real_competencies
-    ? studentState.competencies.length
-    : 0;
-  const activeErrorCount = (studentState?.recurrent_errors ?? []).filter(
-    (e) => !e.status.toLowerCase().includes("superado")
-  ).length;
+  const gatewayReachable = status?.gateway_reachable ?? true;
+  const profile = studentState?.profile;
+  const immediateGoals = studentState?.immediate_goals ?? [];
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -180,7 +167,7 @@ export function ChatArea({
     if (isStreaming || !gatewayReachable) return;
     const career = careerInput.trim() || "Carrera universitaria";
     const subject = subjectInput.trim() || "mi asignatura principal";
-    const goal = goalInput.trim() || "dominar los fundamentos y preparar evaluaciones";
+    const goal = goalInput.trim() || "dominar los fundamentos";
     onSendMessage(
       `Hola SAIA-HERMES. Estudio ${career}; actualmente curso ${subject} y mi meta es ${goal}. Registra mi perfil académico y hazme el diagnóstico inicial de Nivel 0.`
     );
@@ -196,8 +183,9 @@ export function ChatArea({
             onClick={onOpenSidebar}
             title="Abrir menú"
           >
-            <Menu size={20} />
+            <Menu size={18} />
           </button>
+
           <div className="selector-group">
             <label htmlFor="mode-select">Modalidad</label>
             <select
@@ -205,7 +193,7 @@ export function ChatArea({
               value={selectedMode}
               onChange={(e) => onChangeMode(e.target.value)}
             >
-              <option value="AUTO">Automática (motor SAIA)</option>
+              <option value="AUTO">Automática</option>
               {modes.map((m) => (
                 <option key={m.code} value={m.code}>
                   {m.code} · {m.name}
@@ -215,7 +203,7 @@ export function ChatArea({
           </div>
 
           <div className="selector-group">
-            <label htmlFor="skill-select">Disciplina</label>
+            <label htmlFor="skill-select">Materia</label>
             <select
               id="skill-select"
               value={selectedSkill}
@@ -240,37 +228,41 @@ export function ChatArea({
           </div>
         </div>
 
-        <button
-          type="button"
-          className="header-progress-btn"
-          onClick={onOpenProgress}
-          title="Ver competencias, perfil y repaso espaciado"
-        >
-          <Award size={15} />
-          <span>
-            {realCompCount > 0
-              ? `Competencias (${realCompCount})`
-              : "Mi progreso"}
-          </span>
-          {activeErrorCount > 0 && (
-            <span className="header-error-badge">{activeErrorCount}</span>
-          )}
-        </button>
+        <div className="chat-header-right">
+          <button
+            type="button"
+            className="header-pill-btn"
+            onClick={onOpenGraph}
+            title="Ver grafo de memoria estilo Obsidian"
+          >
+            <Network size={14} />
+            <span>Grafo</span>
+          </button>
+          <button
+            type="button"
+            className="header-pill-btn"
+            onClick={onOpenEngine}
+            title="Cambiar proveedor o modelo (Cloud u Ollama)"
+          >
+            <Cpu size={14} />
+            <span>{status ? `${status.provider} · ${status.model}` : "Motor"}</span>
+          </button>
+        </div>
       </header>
 
       {!gatewayReachable && (
         <div className="warning-banner">
-          <AlertTriangle size={16} />
+          <AlertTriangle size={15} />
           <span>
-            El servidor de Hermes no responde en este momento. Inicia la app con el
-            lanzador o ejecuta <code>saia-hermes gateway run</code>.
+            El motor Hermes no responde. Inícialo con <code>saia-hermes-web</code> o{" "}
+            <code>saia-hermes gateway run</code>.
           </span>
         </div>
       )}
 
       {errorBanner && (
         <div className="error-banner">
-          <AlertTriangle size={16} />
+          <AlertTriangle size={15} />
           <span>{errorBanner}</span>
           <button type="button" onClick={onDismissError}>
             Cerrar
@@ -281,26 +273,56 @@ export function ChatArea({
       <section className="chat-feed">
         {isLoadingMessages ? (
           <div className="empty-state">
-            <Loader2 size={28} className="spin" />
-            <p>Cargando historial de la sesión…</p>
+            <Loader2 size={24} className="spin" />
+            <p>Cargando cuaderno de sesión…</p>
           </div>
         ) : messages.length === 0 ? (
-          <div className="empty-state">
-            <div className="empty-badge">
-              <Sparkles size={26} />
+          <div className="empty-notebook">
+            <div className="empty-notebook-head">
+              <span className="page-eyebrow">Sesión de Estudio</span>
+              <h1>Cuaderno Docente SAIA-HERMES</h1>
+              <p>
+                Acompañamiento universitario basado en diagnóstico, tutoría socrática,
+                práctica verificada y seguimiento longitudinal.
+              </p>
             </div>
-            <h1>Bienvenido a SAIA-HERMES</h1>
-            <p>
-              Tu segundo docente universitario adaptativo en Matemáticas, Física,
-              Química, Computación, Ingenierías e Investigación Científica.
-            </p>
 
-            {studentState?.profile.is_template && (
+            {profile && !profile.is_template ? (
+              <div className="student-context-strip">
+                <div>
+                  <strong>
+                    {profile.alias || profile.institution_career || "Estudiante registrado"}
+                  </strong>
+                  <span>
+                    {profile.active_subjects.length > 0
+                      ? profile.active_subjects.join(" · ")
+                      : "Sin materias activas"}
+                    {immediateGoals[0] ? ` — Próximo paso: ${immediateGoals[0]}` : ""}
+                  </span>
+                </div>
+                {immediateGoals[0] && (
+                  <button
+                    type="button"
+                    className="btn-outline"
+                    disabled={!gatewayReachable || isStreaming}
+                    onClick={() =>
+                      onSendMessage(
+                        `Retomemos mi plan de estudio con la meta actual: ${immediateGoals[0]}`
+                      )
+                    }
+                  >
+                    <span>Continuar</span>
+                    <ArrowRight size={14} />
+                  </button>
+                )}
+              </div>
+            ) : (
               <div className="onboarding-card">
                 <div className="onboarding-head">
-                  <strong>Configura tu ficha académica (Diagnóstico Nivel 0)</strong>
+                  <strong>Registro académico inicial (Nivel 0)</strong>
                   <span>
-                    Opcional · Solo guarda datos académicos en <code>STUDENT_STATE/</code>
+                    Solo guarda datos de estudio en <code>STUDENT_STATE/</code> y{" "}
+                    <code>USER.md</code>.
                   </span>
                 </div>
                 <div className="onboarding-fields">
@@ -312,7 +334,7 @@ export function ChatArea({
                   />
                   <input
                     type="text"
-                    placeholder="Asignatura actual (ej. Cálculo II, Física II)"
+                    placeholder="Asignatura actual (ej. Física I, Cálculo II)"
                     value={subjectInput}
                     onChange={(e) => setSubjectInput(e.target.value)}
                   />
@@ -325,25 +347,24 @@ export function ChatArea({
                 </div>
                 <button
                   type="button"
-                  className="onboarding-submit-btn"
+                  className="btn-primary-solid"
                   disabled={!gatewayReachable || isStreaming}
                   onClick={handleStartOnboarding}
                 >
-                  <Sparkles size={15} />
-                  <span>Guardar perfil e iniciar diagnóstico</span>
+                  <span>Registrar ficha e iniciar diagnóstico</span>
                 </button>
               </div>
             )}
 
-            <div className="quick-prompts-grid">
-              {QUICK_PROMPTS.map((item) => (
+            <div className="starters-list">
+              {STUDY_STARTERS.map((item) => (
                 <button
-                  key={item.label}
+                  key={item.title}
                   type="button"
-                  className="quick-prompt-card"
+                  className="starter-row"
                   onClick={() => handleInputResize(item.prompt)}
                 >
-                  <strong>{item.label}</strong>
+                  <strong>{item.title}</strong>
                   <span>{item.prompt}</span>
                 </button>
               ))}
@@ -354,17 +375,16 @@ export function ChatArea({
             {messages.map((msg) => (
               <article
                 key={msg.id}
-                className={`message-row ${
-                  msg.role === "user" ? "message-user" : "message-assistant"
+                className={`notebook-entry ${
+                  msg.role === "user" ? "entry-student" : "entry-docent"
                 }`}
               >
-                <div className="message-avatar">
-                  {msg.role === "user" ? <User size={18} /> : <Bot size={18} />}
-                </div>
-                <div className="message-bubble">
-                  <div className="message-author">
+                <div className="entry-meta">
+                  <span className="entry-role">
                     {msg.role === "user" ? "Estudiante" : "SAIA-HERMES"}
-                  </div>
+                  </span>
+                </div>
+                <div className="entry-body">
                   {msg.activities && msg.activities.length > 0 && (
                     <ToolActivitiesPill activities={msg.activities} />
                   )}
@@ -393,7 +413,7 @@ export function ChatArea({
           <textarea
             ref={textareaRef}
             rows={1}
-            placeholder="Escribe tu duda, ejercicio, código o tema de estudio… (Enter envía · Shift+Enter nueva línea)"
+            placeholder="Escribe tu duda, desarrollo paso a paso, código o tema de estudio… (Enter envía · Shift+Enter nueva línea)"
             value={input}
             onChange={(e) => handleInputResize(e.target.value)}
             onKeyDown={(e) => {
@@ -410,7 +430,7 @@ export function ChatArea({
               onClick={onStopStreaming}
               title="Detener respuesta"
             >
-              <Square size={16} />
+              <Square size={14} />
               <span>Detener</span>
             </button>
           ) : (
@@ -419,14 +439,14 @@ export function ChatArea({
               className="send-btn"
               disabled={!input.trim() || !gatewayReachable}
               onClick={handleSubmit}
-              title="Enviar mensaje"
+              title="Enviar"
             >
-              <Send size={16} />
+              <Send size={15} />
             </button>
           )}
         </div>
         <div className="composer-hint">
-          SAIA-HERMES complementa al docente humano; no sustituye calificaciones oficiales ni
+          Acompañamiento docente complementario · No emite calificaciones oficiales ni
           resuelve exámenes en curso.
         </div>
       </footer>

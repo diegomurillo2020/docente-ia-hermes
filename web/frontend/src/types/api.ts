@@ -1,8 +1,11 @@
+export type WorkspaceTab = "chat" | "graph" | "profile" | "engine";
+
 export interface SaiaStatus {
   status: string;
   profile: string;
   model: string;
   provider: string;
+  raw_provider?: string;
   api_configured: boolean;
   gateway_reachable: boolean;
   available_models: string[];
@@ -39,6 +42,28 @@ export interface SkillsCatalog {
   areas: SkillArea[];
 }
 
+export interface MemoryEntryItem {
+  id: string;
+  index: number;
+  source: "user_memory" | "agent_memory";
+  text: string;
+  chars: number;
+}
+
+export interface MemoryFileData {
+  doc_id: "user_memory" | "agent_memory";
+  path: string;
+  chars_used: number;
+  char_limit: number;
+  entries: MemoryEntryItem[];
+  raw: string;
+}
+
+export interface HermesMemories {
+  user_memory: MemoryFileData;
+  agent_memory: MemoryFileData;
+}
+
 export interface StudentProfile {
   alias: string;
   institution_career: string;
@@ -46,6 +71,8 @@ export interface StudentProfile {
   active_subjects: string[];
   goals: string;
   preferences: Record<string, string>;
+  observations?: string[];
+  raw_fields?: Record<string, string>;
   is_template: boolean;
 }
 
@@ -90,8 +117,101 @@ export interface StudentStateData {
   competencies: CompetencyItem[];
   has_real_competencies: boolean;
   recurrent_errors: RecurrentErrorItem[];
+  immediate_goals?: string[];
   spaced_repetition: SpacedRepetitionItem[];
   recent_sessions: RecentSessionLog[];
+  memories?: HermesMemories;
+}
+
+export interface ProviderOption {
+  slug: string;
+  label: string;
+  category: "cloud" | "local";
+  env_var: string;
+  requires_api_key: boolean;
+  has_credentials: boolean;
+  key_hint: string;
+  default_base_url: string;
+  models: string[];
+}
+
+export interface OllamaModelInfo {
+  name: string;
+  parameter_size: string;
+  context_length: number | null;
+  compatible: boolean;
+  supports_tools: boolean;
+}
+
+export interface EngineState {
+  active: {
+    provider: string;
+    display_provider: string;
+    model: string;
+    base_url: string;
+    context_length: number | null;
+  };
+  providers: ProviderOption[];
+  ollama: {
+    reachable: boolean;
+    models: OllamaModelInfo[];
+  };
+  min_context_length: number;
+}
+
+export interface VaultDocument {
+  id: string;
+  title: string;
+  group: string;
+  editable: boolean;
+  char_limit: number | null;
+  chars_used: number;
+  description: string;
+  path: string;
+  content: string;
+}
+
+export interface VaultResponse {
+  documents: VaultDocument[];
+  memories: HermesMemories;
+}
+
+export type GraphNodeGroup =
+  | "student"
+  | "memory"
+  | "subject"
+  | "competency"
+  | "error"
+  | "goal"
+  | "observation"
+  | "skill"
+  | "knowledge";
+
+export interface GraphNode {
+  id: string;
+  label: string;
+  group: GraphNodeGroup;
+  subtitle: string;
+  summary: string;
+  doc_id: string | null;
+  metrics: Record<string, unknown>;
+}
+
+export interface GraphEdge {
+  source: string;
+  target: string;
+  label: string;
+}
+
+export interface GraphData {
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+  stats: {
+    total_nodes: number;
+    total_edges: number;
+    user_memory_chars: number;
+    agent_memory_chars: number;
+  };
 }
 
 export interface HermesSession {

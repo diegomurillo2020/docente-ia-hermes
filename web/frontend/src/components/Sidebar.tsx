@@ -1,54 +1,56 @@
 import { useState } from "react";
 import {
-  BookOpen,
-  GraduationCap,
+  Cpu,
   MessageSquare,
   Moon,
+  Network,
   Pencil,
   Plus,
   Sun,
   Trash2,
-  TrendingUp,
+  UserCheck,
 } from "lucide-react";
-import type { HermesSession, SaiaStatus } from "../types/api";
+import type { HermesSession, SaiaStatus, WorkspaceTab } from "../types/api";
 
 interface SidebarProps {
+  activeTab: WorkspaceTab;
   sessions: HermesSession[];
   activeSessionId: string | null;
   status: SaiaStatus | null;
   theme: "dark" | "light";
   isOpen: boolean;
   onCloseMobile: () => void;
+  onChangeTab: (tab: WorkspaceTab) => void;
   onNewSession: () => void;
   onSelectSession: (sessionId: string) => void;
   onRenameSession: (sessionId: string, newTitle: string) => void;
   onDeleteSession: (sessionId: string) => void;
   onToggleTheme: () => void;
-  onOpenProgress?: () => void;
 }
 
 function formatSessionTitle(session: HermesSession): string {
   if (session.title && session.title.trim()) return session.title.trim();
   if (session.preview && session.preview.trim()) {
     const trimmed = session.preview.trim();
-    return trimmed.length > 40 ? `${trimmed.slice(0, 40)}…` : trimmed;
+    return trimmed.length > 36 ? `${trimmed.slice(0, 36)}…` : trimmed;
   }
-  return "Nueva sesión de estudio";
+  return "Sesión sin título";
 }
 
 export function Sidebar({
+  activeTab,
   sessions,
   activeSessionId,
   status,
   theme,
   isOpen,
   onCloseMobile,
+  onChangeTab,
   onNewSession,
   onSelectSession,
   onRenameSession,
   onDeleteSession,
   onToggleTheme,
-  onOpenProgress,
 }: SidebarProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftTitle, setDraftTitle] = useState("");
@@ -60,65 +62,74 @@ export function Sidebar({
 
   const commitRename = (sessionId: string) => {
     const cleaned = draftTitle.trim();
-    if (cleaned) {
-      onRenameSession(sessionId, cleaned);
-    }
+    if (cleaned) onRenameSession(sessionId, cleaned);
     setEditingId(null);
   };
+
+  const navItems: { id: WorkspaceTab; label: string; icon: typeof MessageSquare }[] = [
+    { id: "chat", label: "Tutoría", icon: MessageSquare },
+    { id: "graph", label: "Grafo y Memoria", icon: Network },
+    { id: "profile", label: "Mi Información", icon: UserCheck },
+    { id: "engine", label: "Motor LLM", icon: Cpu },
+  ];
 
   return (
     <>
       {isOpen && <div className="sidebar-backdrop" onClick={onCloseMobile} />}
       <aside className={`sidebar ${isOpen ? "sidebar-open" : ""}`}>
         <div className="sidebar-brand">
-          <div className="brand-icon">
-            <GraduationCap size={20} />
-          </div>
+          <div className="brand-monogram">SH</div>
           <div className="brand-text">
             <strong>SAIA-HERMES</strong>
-            <span>Segundo Docente IA</span>
+            <span>Cuaderno Docente</span>
           </div>
         </div>
+
+        <nav className="workspace-nav" aria-label="Navegación principal">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className={`nav-tab-btn ${activeTab === item.id ? "active" : ""}`}
+                onClick={() => {
+                  onChangeTab(item.id);
+                  onCloseMobile();
+                }}
+              >
+                <Icon size={16} />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="sidebar-divider" />
 
         <button
           type="button"
           className="new-chat-btn"
           onClick={() => {
             onNewSession();
+            onChangeTab("chat");
             onCloseMobile();
           }}
         >
-          <Plus size={17} />
-          <span>Nueva sesión</span>
+          <Plus size={15} />
+          <span>Nueva conversación</span>
         </button>
 
-        {onOpenProgress && (
-          <button
-            type="button"
-            className="progress-entry-btn"
-            onClick={() => {
-              onOpenProgress();
-              onCloseMobile();
-            }}
-          >
-            <TrendingUp size={16} />
-            <span>Mi progreso (0–4)</span>
-          </button>
-        )}
-
-        <div className="sidebar-section-label">
-          <BookOpen size={13} />
-          <span>Sesiones de estudio</span>
-        </div>
+        <div className="sidebar-section-label">Historial</div>
 
         <div className="session-list">
           {sessions.length === 0 ? (
             <div className="session-empty">
-              Aún no hay sesiones guardadas. Inicia tu primera consulta.
+              Sin conversaciones previas.
             </div>
           ) : (
             sessions.map((s) => {
-              const isActive = s.id === activeSessionId;
+              const isActive = activeTab === "chat" && s.id === activeSessionId;
               const isEditing = editingId === s.id;
               return (
                 <div
@@ -126,12 +137,12 @@ export function Sidebar({
                   className={`session-item ${isActive ? "session-item-active" : ""}`}
                   onClick={() => {
                     if (!isEditing) {
+                      onChangeTab("chat");
                       onSelectSession(s.id);
                       onCloseMobile();
                     }
                   }}
                 >
-                  <MessageSquare size={15} className="session-icon" />
                   {isEditing ? (
                     <input
                       type="text"
@@ -158,7 +169,7 @@ export function Sidebar({
                         title="Renombrar"
                         onClick={() => startRename(s)}
                       >
-                        <Pencil size={13} />
+                        <Pencil size={12} />
                       </button>
                       <button
                         type="button"
@@ -166,7 +177,7 @@ export function Sidebar({
                         className="danger"
                         onClick={() => onDeleteSession(s.id)}
                       >
-                        <Trash2 size={13} />
+                        <Trash2 size={12} />
                       </button>
                     </div>
                   )}
@@ -177,7 +188,15 @@ export function Sidebar({
         </div>
 
         <div className="sidebar-footer">
-          <div className="gateway-status">
+          <button
+            type="button"
+            className="gateway-status-btn"
+            onClick={() => {
+              onChangeTab("engine");
+              onCloseMobile();
+            }}
+            title="Cambiar motor LLM"
+          >
             <span
               className={`status-dot ${
                 status?.gateway_reachable ? "dot-online" : "dot-offline"
@@ -185,21 +204,23 @@ export function Sidebar({
             />
             <div className="status-meta">
               <span className="status-label">
-                {status?.gateway_reachable ? "Motor conectado" : "Motor desconectado"}
+                {status?.model || "Configurar motor"}
               </span>
               <span className="status-sub">
-                {status ? `${status.model} · ${status.profile}` : "Verificando…"}
+                {status?.gateway_reachable
+                  ? `${status.provider} · listo`
+                  : "Gateway desconectado"}
               </span>
             </div>
-          </div>
+          </button>
 
           <button
             type="button"
             className="theme-toggle-btn"
             onClick={onToggleTheme}
-            title={theme === "dark" ? "Cambiar a tema claro" : "Cambiar a tema oscuro"}
+            title={theme === "dark" ? "Modo Papel (claro)" : "Modo Grafito (oscuro)"}
           >
-            {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+            {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
           </button>
         </div>
       </aside>

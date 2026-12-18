@@ -1,10 +1,21 @@
 # WEB_APP.md — Aplicación Web Estudiantil y Lanzador de 1 Clic
 
-**SAIA-HERMES Web** ofrece una interfaz de chat moderna enfocada al estudiante (Markdown, fórmulas matemáticas en LaTeX con KaTeX, bloques de código con resaltado, historial de sesiones, selector de modalidad docente `A–E` y panel visual de competencias `0–4`), conectada directamente al perfil `saia-hermes` de **Hermes Agent**.
+**SAIA-HERMES Web** ofrece una interfaz de cuaderno docente enfocada al estudiante (chat con Markdown, LaTeX/KaTeX y código, grafo interactivo de memoria estilo Obsidian, bóveda editable de notas, vista transparente de perfil y competencias `0–4`, y selector de motores LLM Cloud/Ollama), conectada directamente al perfil `saia-hermes` de **Hermes Agent**.
 
 ---
 
-## 1. Arquitectura Local
+## 1. Secciones Principales de la Interfaz
+
+1. **Tutoría:** Cuaderno de conversación en streaming SSE, selector de modalidad docente (`A–E`), materia (`41` skills), trazas colapsables de verificación e indicador activo del motor.
+2. **Grafo y Memoria (estilo Obsidian):**
+   - **Grafo interactivo** (pan, zoom, arrastre de nodos y backlinks) que conecta perfil, entradas `§` de `USER.md`/`MEMORY.md`, asignaturas, competencias `0–4`, errores `E1–E5`, metas y especializaciones `skills/` + `KNOWLEDGE/`.
+   - **Bóveda y Memoria:** gestión individual de recuerdos `§` (añadir/olvidar con control de presupuesto `1375`/`2200` chars) y editor Markdown directo para `STUDENT_STATE/*.md`.
+3. **Mi Información:** Vista consolidada y transparente de todo lo que SAIA-HERMES sabe sobre el estudiante (carrera, asignaturas, observaciones pedagógicas, competencias, errores y memoria activa).
+4. **Motor LLM:** Cambio en vivo entre proveedores Cloud (`Kimi`, `Gemini`, `DeepSeek`, `Anthropic`, `OpenAI`, `Qwen`, `xAI`, `OpenRouter`) y modelos locales con **Ollama** (detección automática en `127.0.0.1:11434` verificando ventana `≥ 64K`), con reinicio automático del gateway.
+
+---
+
+## 2. Arquitectura Local
 
 ```text
 Acceso directo / Botón (scripts/launch_saia_web.sh)
@@ -18,7 +29,7 @@ Acceso directo / Botón (scripts/launch_saia_web.sh)
 
 ---
 
-## 2. Requisitos y Configuración Inicial
+## 3. Requisitos y Configuración Inicial
 
 1. Haber ejecutado el instalador de perfil (genera `API_SERVER_KEY` y configura `platform_toolsets.api_server` automáticamente de forma idempotente):
    ```bash
@@ -34,7 +45,7 @@ Acceso directo / Botón (scripts/launch_saia_web.sh)
 
 ---
 
-## 3. Lanzador Automático de 1 Clic
+## 4. Lanzador Automático de 1 Clic
 
 ### Instalar el acceso directo en el menú de aplicaciones
 ```bash
@@ -57,7 +68,7 @@ saia-hermes-web-stop       # Detiene ambos servicios limpiamente
 
 ---
 
-## 4. Variables Opcionales de Red y Perfil
+## 5. Variables Opcionales de Red y Perfil
 
 Puedes ajustar el host/puerto en `~/.hermes/profiles/saia-hermes/.env`:
 
@@ -72,7 +83,7 @@ Puedes ajustar el host/puerto en `~/.hermes/profiles/saia-hermes/.env`:
 
 ---
 
-## 5. Pruebas del Módulo Web
+## 6. Pruebas del Módulo Web
 
 ```bash
 ~/hermes-agent/venv/bin/python -m unittest discover -s web/backend/tests -v

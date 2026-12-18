@@ -15,6 +15,15 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from web.backend.config import WebSettings, load_settings
+from web.backend.engine_manager import get_engine_state, switch_engine
+from web.backend.memory_vault import (
+    add_memory_entry,
+    build_obsidian_graph,
+    delete_memory_entry,
+    get_hermes_memories,
+    get_vault_documents,
+    save_vault_document,
+)
 from web.backend.saia_parser import parse_skills, parse_student_state, parse_teaching_modes
 
 _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
@@ -62,6 +71,24 @@ class ChatMessagePayload(BaseModel):
 class ApprovalPayload(BaseModel):
     choice: str
     all: bool = False
+
+
+class EngineSwitchPayload(BaseModel):
+    provider: str = Field(min_length=1)
+    model: str = Field(min_length=1)
+    base_url: Optional[str] = None
+    context_length: Optional[int] = None
+    api_key: Optional[str] = None
+    restart_gateway: bool = True
+
+
+class VaultSavePayload(BaseModel):
+    content: str
+
+
+class MemoryEntryPayload(BaseModel):
+    source: str
+    text: str = Field(min_length=1)
 
 
 def _validate_identifier(value: str, label: str = "id") -> str:
@@ -194,11 +221,14 @@ def create_app(
         except httpx.RequestError:
             gateway_reachable = False
 
+        engine_info = get_engine_state(resolved, probe_local=False)["active"]
+
         return {
             "status": "ok",
             "profile": resolved.profile_name,
-            "model": resolved.model_name,
-            "provider": resolved.provider_name,
+            "model": engine_info["model"] or resolved.model_name,
+            "provider": engine_info["display_provider"] or resolved.provider_name,
+            "raw_provider": engine_info["provider"],
             "api_configured": bool(resolved.api_key),
             "gateway_reachable": gateway_reachable,
             "gateway_health": gateway_health,
@@ -216,7 +246,63 @@ def create_app(
 
     @app.get("/api/saia/student-state")
     async def get_saia_student_state() -> Dict[str, Any]:
-        return parse_student_state(resolved.student_state_dir)
+        data = parse_student_state(resolved.student_state_dir)
+        data["memories"] = get_hermes_memories(resolved)
+        return data
+
+    @app.get("/api/saia/engine")
+    async def get_saia_engine(probe: bool = Query(default=True)) -> Dict[str, Any]:
+        return get_engine_state(resolved, probe_local=probe)
+
+    @app.post("/api/saia/engine")
+    async def post_saia_engine(payload: EngineSwitchPayload) -> JSONResponse:
+        try:
+            result = switch_engine(
+                resolved,
+                provider=payload.provider,
+                model=payload.model,
+                base_url=payload.base_url,
+                context_length=payload.context_length,
+                api_key=payload.api_key,
+                restart_gateway=payload.restart_gateway,
+            )
+            return JSONResponse(result, status_code=200)
+        except ValueError as exc:
+            return JSONResponse({"error": {"message": str(exc), "code": "invalid_engine"}}, status_code=400)
+
+    @app.get("/api/saia/vault")
+    async def get_saia_vault() -> Dict[str, Any]:
+        return get_vault_documents(resolved)
+
+    @app.put("/api/saia/vault/{doc_id}")
+    async def put_saia_vault_doc(doc_id: str, payload: VaultSavePayload) -> JSONResponse:
+        clean_id = _validate_identifier(doc_id, "doc_id")
+        try:
+            res = save_vault_document(resolved, clean_id, payload.content)
+            return JSONResponse(res, status_code=200)
+        except ValueError as exc:
+            return JSONResponse({"error": {"message": str(exc), "code": "vault_error"}}, status_code=400)
+
+    @app.post("/api/saia/memory-entry")
+    async def post_saia_memory_entry(payload: MemoryEntryPayload) -> JSONResponse:
+        try:
+            res = add_memory_entry(resolved, payload.source, payload.text)
+            return JSONResponse(res, status_code=200)
+        except ValueError as exc:
+            return JSONResponse({"error": {"message": str(exc), "code": "memory_error"}}, status_code=400)
+
+    @app.delete("/api/saia/memory-entry/{source}/{index}")
+    async def delete_saia_memory_entry(source: str, index: int) -> JSONResponse:
+        clean_source = _validate_identifier(source, "source")
+        try:
+            res = delete_memory_entry(resolved, clean_source, index)
+            return JSONResponse(res, status_code=200)
+        except (ValueError, IndexError) as exc:
+            return JSONResponse({"error": {"message": str(exc), "code": "memory_error"}}, status_code=400)
+
+    @app.get("/api/saia/graph")
+    async def get_saia_graph() -> Dict[str, Any]:
+        return build_obsidian_graph(resolved)
 
     # ------------------------------------------------------------------
     # Authenticated proxy to Hermes api_server (/api/sessions, /v1/runs)

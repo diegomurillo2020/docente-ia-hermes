@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApprovalModal } from "./components/ApprovalModal";
 import { ChatArea } from "./components/ChatArea";
-import { ProgressDrawer } from "./components/ProgressDrawer";
+import { EnginePanel } from "./components/EnginePanel";
+import { ObsidianMemoryView } from "./components/ObsidianMemoryView";
 import { Sidebar } from "./components/Sidebar";
+import { StudentInfoView } from "./components/StudentInfoView";
 import { api, streamChatMessage } from "./services/api";
 import type {
   ChatMessage,
@@ -14,24 +16,25 @@ import type {
   StudentStateData,
   TeachingMode,
   ToolActivity,
+  WorkspaceTab,
 } from "./types/api";
 
 const TOOL_LABELS: Record<string, string> = {
-  skill_view: "Consultando especialización académica",
-  skills_list: "Explorando catálogo de disciplinas",
-  read_file: "Revisando material y estado docente",
+  skill_view: "Consultando especialización",
+  skills_list: "Explorando catálogo de materias",
+  read_file: "Revisando material y perfil",
   search_files: "Buscando en base de conocimiento",
-  execute_code: "Verificando cálculo o algoritmo",
+  execute_code: "Verificando cálculo o código",
   terminal: "Ejecutando verificación técnica",
-  memory: "Sincronizando memoria de aprendizaje",
-  session_search: "Recuperando contexto de sesiones previas",
-  write_file: "Guardando seguimiento académico",
-  patch: "Actualizando seguimiento académico",
+  memory: "Actualizando memoria Hermes",
+  session_search: "Consultando sesiones previas",
+  write_file: "Guardando progreso",
+  patch: "Actualizando seguimiento",
 };
 
 function labelForTool(name?: string): string {
-  if (!name) return "Procesando consulta académica";
-  return TOOL_LABELS[name] || `Usando ${name}`;
+  if (!name) return "Procesando consulta";
+  return TOOL_LABELS[name] || name;
 }
 
 function mapRawMessages(rows: RawSessionMessage[]): ChatMessage[] {
@@ -56,16 +59,15 @@ export function App() {
     const saved = localStorage.getItem("saia_theme");
     return saved === "light" ? "light" : "dark";
   });
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>("chat");
+  const [vaultDocTarget, setVaultDocTarget] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const [status, setStatus] = useState<SaiaStatus | null>(null);
   const [modes, setModes] = useState<TeachingMode[]>([]);
   const [skillsCatalog, setSkillsCatalog] = useState<SkillsCatalog | null>(null);
   const [studentState, setStudentState] = useState<StudentStateData | null>(null);
-  const [progressOpen, setProgressOpen] = useState(false);
   const [isLoadingProgress, setIsLoadingProgress] = useState(false);
-  const [pendingApproval, setPendingApproval] = useState<PendingApproval | null>(null);
-  const [isSubmittingApproval, setIsSubmittingApproval] = useState(false);
 
   const [sessions, setSessions] = useState<HermesSession[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
@@ -76,6 +78,8 @@ export function App() {
 
   const [selectedMode, setSelectedMode] = useState<string>("AUTO");
   const [selectedSkill, setSelectedSkill] = useState<string>("");
+  const [pendingApproval, setPendingApproval] = useState<PendingApproval | null>(null);
+  const [isSubmittingApproval, setIsSubmittingApproval] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
 
@@ -109,7 +113,7 @@ export function App() {
       const st = await api.getStudentState();
       setStudentState(st);
     } catch {
-      // Keep existing snapshot if transiently unreachable
+      // Keep last known snapshot
     } finally {
       setIsLoadingProgress(false);
     }
@@ -278,11 +282,7 @@ export function App() {
             setMessages((prev) =>
               prev.map((m) =>
                 m.id === assistantMsgId
-                  ? {
-                      ...m,
-                      content: finalContent || m.content,
-                      isStreaming: false,
-                    }
+                  ? { ...m, content: finalContent || m.content, isStreaming: false }
                   : m
               )
             );
@@ -312,9 +312,7 @@ export function App() {
       if ((err as Error).name === "AbortError") {
         setMessages((prev) =>
           prev.map((m) =>
-            m.id === assistantMsgId
-              ? { ...m, isStreaming: false, interrupted: true }
-              : m
+            m.id === assistantMsgId ? { ...m, isStreaming: false, interrupted: true } : m
           )
         );
       } else {
@@ -349,7 +347,20 @@ export function App() {
     }
   };
 
+  const handleDeleteMemoryEntry = async (
+    source: "user_memory" | "agent_memory",
+    index: number
+  ) => {
+    try {
+      await api.deleteMemoryEntry(source, index);
+      await refreshStudentState();
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : "No se pudo eliminar el recuerdo.");
+    }
+  };
+
   const handleStartDiagnostic = () => {
+    setActiveTab("chat");
     handleNewSession();
     void handleSendMessage(
       "Hola SAIA-HERMES. Quiero registrar mi ficha académica e iniciar mi diagnóstico inicial (Nivel 0). Pregúntame mi carrera, semestre y asignaturas actuales."
@@ -359,54 +370,104 @@ export function App() {
   return (
     <div className="app-shell">
       <Sidebar
+        activeTab={activeTab}
         sessions={sessions}
         activeSessionId={activeSessionId}
         status={status}
         theme={theme}
         isOpen={sidebarOpen}
         onCloseMobile={() => setSidebarOpen(false)}
+        onChangeTab={(tab) => {
+          if (tab !== "graph") setVaultDocTarget(null);
+          setActiveTab(tab);
+        }}
         onNewSession={handleNewSession}
         onSelectSession={loadSession}
         onRenameSession={handleRenameSession}
         onDeleteSession={handleDeleteSession}
         onToggleTheme={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
-        onOpenProgress={() => {
-          void refreshStudentState();
-          setProgressOpen(true);
-        }}
       />
 
-      <ChatArea
-        messages={messages}
-        isLoadingMessages={isLoadingMessages}
-        isStreaming={isStreaming}
-        gatewayReachable={status?.gateway_reachable ?? true}
-        modes={modes}
-        skillsCatalog={skillsCatalog}
-        studentState={studentState}
-        selectedMode={selectedMode}
-        selectedSkill={selectedSkill}
-        onChangeMode={setSelectedMode}
-        onChangeSkill={setSelectedSkill}
-        onSendMessage={handleSendMessage}
-        onStopStreaming={handleStopStreaming}
-        onOpenSidebar={() => setSidebarOpen(true)}
-        onOpenProgress={() => {
-          void refreshStudentState();
-          setProgressOpen(true);
-        }}
-        errorBanner={errorBanner}
-        onDismissError={() => setErrorBanner(null)}
-      />
+      {activeTab === "chat" && (
+        <ChatArea
+          messages={messages}
+          isLoadingMessages={isLoadingMessages}
+          isStreaming={isStreaming}
+          status={status}
+          modes={modes}
+          skillsCatalog={skillsCatalog}
+          studentState={studentState}
+          selectedMode={selectedMode}
+          selectedSkill={selectedSkill}
+          onChangeMode={setSelectedMode}
+          onChangeSkill={setSelectedSkill}
+          onSendMessage={handleSendMessage}
+          onStopStreaming={handleStopStreaming}
+          onOpenSidebar={() => setSidebarOpen(true)}
+          onOpenEngine={() => setActiveTab("engine")}
+          onOpenGraph={() => setActiveTab("graph")}
+          errorBanner={errorBanner}
+          onDismissError={() => setErrorBanner(null)}
+        />
+      )}
 
-      <ProgressDrawer
-        isOpen={progressOpen}
-        isLoading={isLoadingProgress}
-        studentState={studentState}
-        onClose={() => setProgressOpen(false)}
-        onRefresh={() => void refreshStudentState()}
-        onStartDiagnostic={handleStartDiagnostic}
-      />
+      {activeTab === "graph" && (
+        <main className="workspace-main">
+          <div className="mobile-top-strip">
+            <button
+              type="button"
+              className="mobile-menu-btn"
+              onClick={() => setSidebarOpen(true)}
+            >
+              Menú
+            </button>
+          </div>
+          <ObsidianMemoryView
+            initialDocId={vaultDocTarget}
+            onDataChanged={() => void refreshStudentState()}
+          />
+        </main>
+      )}
+
+      {activeTab === "profile" && (
+        <main className="workspace-main">
+          <div className="mobile-top-strip">
+            <button
+              type="button"
+              className="mobile-menu-btn"
+              onClick={() => setSidebarOpen(true)}
+            >
+              Menú
+            </button>
+          </div>
+          <StudentInfoView
+            studentState={studentState}
+            isLoading={isLoadingProgress}
+            onRefresh={() => void refreshStudentState()}
+            onOpenVaultDoc={(docId) => {
+              setVaultDocTarget(docId);
+              setActiveTab("graph");
+            }}
+            onDeleteMemoryEntry={(src, idx) => void handleDeleteMemoryEntry(src, idx)}
+            onStartDiagnostic={handleStartDiagnostic}
+          />
+        </main>
+      )}
+
+      {activeTab === "engine" && (
+        <main className="workspace-main">
+          <div className="mobile-top-strip">
+            <button
+              type="button"
+              className="mobile-menu-btn"
+              onClick={() => setSidebarOpen(true)}
+            >
+              Menú
+            </button>
+          </div>
+          <EnginePanel onEngineUpdated={() => void refreshStatus()} />
+        </main>
+      )}
 
       <ApprovalModal
         approval={pendingApproval}
@@ -416,4 +477,5 @@ export function App() {
     </div>
   );
 }
+
 export default App;

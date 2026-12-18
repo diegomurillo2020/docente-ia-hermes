@@ -1,4 +1,8 @@
-"""Read-only parsers for SAIA-HERMES markdown knowledge & student-state files."""
+"""Read-only parsers for SAIA-HERMES markdown knowledge & student-state files.
+
+Supports both the structured repository templates and concise real-world
+student-state notes written dynamically by the agent during tutoring sessions.
+"""
 
 from __future__ import annotations
 
@@ -59,6 +63,7 @@ _PLACEHOLDER_PATTERNS = (
     "ej. aprobar cálculo",
     "sin errores recurrentes",
     "sin repasos programados",
+    "no especificado",
 )
 
 
@@ -119,9 +124,8 @@ def _strip_fenced_blocks(raw: str) -> str:
     return "\n".join(out)
 
 
-def _parse_markdown_table(section_text: str) -> List[List[str]]:
-    """Parse markdown table data rows (skipping header and separator lines)."""
-    rows: List[List[str]] = []
+def _parse_markdown_table(section_text: str) -> tuple[List[str], List[List[str]]]:
+    """Parse markdown table header and data rows."""
     table_lines: List[str] = []
     for line in section_text.splitlines():
         stripped = line.strip()
@@ -131,12 +135,14 @@ def _parse_markdown_table(section_text: str) -> List[List[str]]:
             break
 
     if len(table_lines) < 3:
-        return rows
+        return [], []
 
+    headers = [c.strip().lower() for c in table_lines[0].strip("|").split("|")]
+    rows: List[List[str]] = []
     for row_line in table_lines[2:]:
         cells = [c.strip() for c in row_line.strip("|").split("|")]
         rows.append(cells)
-    return rows
+    return headers, rows
 
 
 def _extract_section(raw: str, heading_prefix: str) -> str:
@@ -155,6 +161,25 @@ def _extract_section(raw: str, heading_prefix: str) -> str:
         elif collecting:
             collected.append(line)
     return "\n".join(collected)
+
+
+def _split_sections(raw: str) -> List[tuple[str, str]]:
+    """Split a markdown document into (heading, body) pairs for every '## ' section."""
+    sections: List[tuple[str, str]] = []
+    current_heading = ""
+    current_lines: List[str] = []
+    for line in raw.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("## "):
+            if current_heading or current_lines:
+                sections.append((current_heading, "\n".join(current_lines)))
+            current_heading = stripped[3:].strip()
+            current_lines = []
+        else:
+            current_lines.append(line)
+    if current_heading or current_lines:
+        sections.append((current_heading, "\n".join(current_lines)))
+    return sections
 
 
 def parse_skills(skills_dir: Path) -> Dict[str, Any]:
@@ -215,7 +240,7 @@ def parse_teaching_modes(core_dir: Path) -> List[Dict[str, str]]:
         return list(DEFAULT_TEACHING_MODES)
 
     section = _extract_section(modes_path.read_text(encoding="utf-8"), "## Resumen de Modalidades")
-    rows = _parse_markdown_table(section)
+    _, rows = _parse_markdown_table(section)
     parsed: List[Dict[str, str]] = []
     for cells in rows:
         if len(cells) >= 4:
@@ -231,50 +256,76 @@ def parse_teaching_modes(core_dir: Path) -> List[Dict[str, str]]:
 
 
 def parse_student_profile(student_state_dir: Path) -> Dict[str, Any]:
-    """Parse section 1 of STUDENT_STATE/STUDENT_PROFILE.md."""
+    """Parse STUDENT_STATE/STUDENT_PROFILE.md (template or agent-authored format)."""
     profile_path = student_state_dir / "STUDENT_PROFILE.md"
-    default_profile: Dict[str, Any] = {
+    profile: Dict[str, Any] = {
         "alias": "",
         "institution_career": "",
         "semester": "",
         "active_subjects": [],
         "goals": "",
         "preferences": {},
+        "observations": [],
+        "raw_fields": {},
         "is_template": True,
     }
     if not profile_path.exists():
-        return default_profile
+        return profile
 
-    section = _extract_section(profile_path.read_text(encoding="utf-8"), "## 1. Ficha del Estudiante")
-    if not section:
-        return default_profile
+    raw = profile_path.read_text(encoding="utf-8")
+    ficha_section = _extract_section(raw, "## 1. Ficha del Estudiante")
+    parse_target = ficha_section or _split_sections(raw)[0][1]
 
     active_subjects: List[str] = []
     preferences: Dict[str, str] = {}
+    observations: List[str] = []
     in_subjects = False
     in_prefs = False
 
-    field_map = {
-        "Identificador / Alias académico": "alias",
-        "Institución y Carrera": "institution_career",
-        "Ciclo / Semestre actual": "semester",
-        "Metas académicas vigentes": "goals",
+    field_aliases = {
+        "identificador / alias académico": "alias",
+        "alias": "alias",
+        "nombre": "alias",
+        "estudiante": "alias",
+        "institución y carrera": "institution_career",
+        "carrera": "institution_career",
+        "ciclo / semestre actual": "semester",
+        "semestre/ano": "semester",
+        "semestre/año": "semester",
+        "semestre": "semester",
+        "metas académicas vigentes": "goals",
+        "meta": "goals",
+        "metas": "goals",
     }
 
-    for raw_line in section.splitlines():
+    for raw_line in parse_target.splitlines():
         stripped = raw_line.strip()
         if not stripped or stripped == "---":
             continue
 
-        top_match = re.match(r"^- \*\*(.+?):\*\*\s*(.*)$", raw_line)
-        if top_match:
-            label = top_match.group(1).strip()
-            value = top_match.group(2).strip()
-            in_subjects = label == "Asignaturas activas del periodo"
-            in_prefs = label == "Preferencias de interacción observables"
-            if label in field_map:
-                key = field_map[label]
-                default_profile[key] = "" if _is_placeholder(value) else _strip_markdown(value)
+        # Support `- **Label:** value` and `- Label: value`
+        kv_match = re.match(r"^- \*\*(.+?):\*\*\s*(.*)$", raw_line) or re.match(r"^- ([^:\n]{2,50}):\s*(.*)$", raw_line)
+        if kv_match:
+            label = kv_match.group(1).strip()
+            value = kv_match.group(2).strip()
+            norm_label = label.lower()
+            in_subjects = norm_label.startswith("asignaturas activas")
+            in_prefs = norm_label.startswith("preferencias de interacción")
+
+            if norm_label in field_aliases:
+                key = field_aliases[norm_label]
+                if not _is_placeholder(value):
+                    profile[key] = _strip_markdown(value)
+                    profile["raw_fields"][label] = _strip_markdown(value)
+            elif norm_label in {"asignatura activa", "asignaturas", "materia activa"}:
+                if not _is_placeholder(value):
+                    active_subjects.append(_strip_markdown(value))
+                    profile["raw_fields"][label] = _strip_markdown(value)
+            elif norm_label in {"modalidad preferida", "preferencias"}:
+                if not _is_placeholder(value):
+                    preferences[label] = _strip_markdown(value)
+            elif not in_subjects and not in_prefs and value and not _is_placeholder(value):
+                profile["raw_fields"][label] = _strip_markdown(value)
             continue
 
         sub_match = re.match(r"^\s{2,}-\s+(.+)$", raw_line)
@@ -289,80 +340,166 @@ def parse_student_profile(student_state_dir: Path) -> Dict[str, Any]:
                 if not _is_placeholder(pv_clean):
                     preferences[pk_clean] = pv_clean
 
-    default_profile["active_subjects"] = active_subjects
-    default_profile["preferences"] = preferences
+    # Parse any ## Observaciones... section if present
+    for heading, body in _split_sections(raw):
+        if "observacion" in heading.lower():
+            for line in body.splitlines():
+                m = re.match(r"^\s*[-*]\s+(.+)$", line)
+                if m and not _is_placeholder(m.group(1)):
+                    observations.append(_strip_markdown(m.group(1)))
+
+    profile["active_subjects"] = active_subjects
+    profile["preferences"] = preferences
+    profile["observations"] = observations
+
     has_real_data = any(
         [
-            default_profile["alias"],
-            default_profile["institution_career"],
-            default_profile["semester"],
-            default_profile["active_subjects"],
-            default_profile["goals"],
+            profile["alias"],
+            profile["institution_career"],
+            profile["semester"],
+            profile["active_subjects"],
+            profile["goals"],
+            profile["observations"],
+            profile["preferences"],
         ]
     )
-    default_profile["is_template"] = not has_real_data
-    return default_profile
+    profile["is_template"] = not has_real_data
+    return profile
+
+
+def _parse_level_value(raw_level: str) -> tuple[int, str]:
+    clean = _strip_markdown(raw_level)
+    m = re.search(r"\b([0-4])\b", clean)
+    level = int(m.group(1)) if m else 0
+    rest = re.sub(r"^\d+\s*[—–-]?\s*", "", clean).strip()
+    return max(0, min(4, level)), rest
 
 
 def parse_competency_tracking(student_state_dir: Path) -> Dict[str, Any]:
-    """Parse competencies matrix (0-4) and recurrent errors (E1-E5)."""
+    """Parse competencies (0-4), recurrent errors (E1-E5), and immediate goals."""
     tracking_path = student_state_dir / "COMPETENCY_TRACKING.md"
     if not tracking_path.exists():
-        return {"competencies": [], "recurrent_errors": [], "has_real_competencies": False}
+        return {
+            "competencies": [],
+            "recurrent_errors": [],
+            "immediate_goals": [],
+            "has_real_competencies": False,
+        }
 
     raw = tracking_path.read_text(encoding="utf-8")
-    matrix_section = _extract_section(raw, "## 2. Matriz de Competencias")
-    errors_section = _extract_section(raw, "## 3. Registro de Errores Recurrentes")
+    sections = _split_sections(raw)
 
     competencies: List[Dict[str, Any]] = []
-    for cells in _parse_markdown_table(matrix_section):
-        if len(cells) < 7:
-            continue
-        subject_raw = cells[0]
-        is_example = "ejemplo" in subject_raw.lower() and "plantilla" in subject_raw.lower()
-        level_text = _strip_markdown(cells[2])
-        try:
-            level = int(re.search(r"\d+", level_text).group(0)) if re.search(r"\d+", level_text) else 0
-        except Exception:
-            level = 0
-        competencies.append(
-            {
-                "subject": _strip_markdown(subject_raw),
-                "competency": _strip_markdown(cells[1]),
-                "level": max(0, min(4, level)),
-                "status": _strip_markdown(cells[3]),
-                "evidence": _strip_markdown(cells[4]),
-                "last_review": _strip_markdown(cells[5]),
-                "next_review": _strip_markdown(cells[6]),
-                "is_example": is_example,
-            }
-        )
-
     recurrent_errors: List[Dict[str, Any]] = []
-    for cells in _parse_markdown_table(errors_section):
-        if len(cells) < 8:
+    immediate_goals: List[str] = []
+
+    for heading, body in sections:
+        lower_h = heading.lower()
+
+        if "escala de referencia" in lower_h or "qué sincronizar" in lower_h:
             continue
-        if _is_placeholder(cells[0]) and _is_placeholder(cells[4]):
+
+        # 1) Recurrent errors section (table OR bullet list)
+        if "errores recurrentes" in lower_h:
+            _, rows = _parse_markdown_table(body)
+            if rows:
+                for cells in rows:
+                    if len(cells) < 8 or (_is_placeholder(cells[0]) and _is_placeholder(cells[4])):
+                        continue
+                    freq_text = _strip_markdown(cells[5])
+                    freq = int(re.search(r"\d+", freq_text).group(0)) if re.search(r"\d+", freq_text) else 1
+                    recurrent_errors.append(
+                        {
+                            "id": _strip_markdown(cells[0]),
+                            "detected_at": _strip_markdown(cells[1]),
+                            "subject": _strip_markdown(cells[2]),
+                            "code": _strip_markdown(cells[3]),
+                            "description": _strip_markdown(cells[4]),
+                            "frequency": freq,
+                            "strategy": _strip_markdown(cells[6]),
+                            "status": _strip_markdown(cells[7]),
+                        }
+                    )
+            else:
+                for idx, line in enumerate(body.splitlines(), start=1):
+                    m = re.match(r"^\s*[-*]\s+(.+)$", line)
+                    if not m or _is_placeholder(m.group(1)):
+                        continue
+                    text = _strip_markdown(m.group(1))
+                    code_m = re.search(r"\b(E[1-5])\b", text)
+                    code = code_m.group(1) if code_m else "E1"
+                    recurrent_errors.append(
+                        {
+                            "id": f"ERR-{idx:02d}",
+                            "detected_at": "Reciente",
+                            "subject": competencies[0]["subject"] if competencies else "General",
+                            "code": code,
+                            "description": text,
+                            "frequency": 1,
+                            "strategy": "Nivelación activa",
+                            "status": "Activo",
+                        }
+                    )
             continue
-        freq_text = _strip_markdown(cells[5])
-        freq = int(re.search(r"\d+", freq_text).group(0)) if re.search(r"\d+", freq_text) else 0
-        recurrent_errors.append(
-            {
-                "id": _strip_markdown(cells[0]),
-                "detected_at": _strip_markdown(cells[1]),
-                "subject": _strip_markdown(cells[2]),
-                "code": _strip_markdown(cells[3]),
-                "description": _strip_markdown(cells[4]),
-                "frequency": freq,
-                "strategy": _strip_markdown(cells[6]),
-                "status": _strip_markdown(cells[7]),
-            }
-        )
+
+        # 2) Immediate goals section
+        if "meta" in lower_h or "próxima" in lower_h or "proxima" in lower_h:
+            for line in body.splitlines():
+                m = re.match(r"^\s*[-*]\s+(.+)$", line)
+                if m and not _is_placeholder(m.group(1)):
+                    immediate_goals.append(_strip_markdown(m.group(1)))
+            continue
+
+        # 3) Competency tables (either full 7-column template or 4-column per-subject table)
+        headers, rows = _parse_markdown_table(body)
+        if not rows:
+            continue
+
+        if len(headers) >= 7:
+            for cells in rows:
+                if len(cells) < 7:
+                    continue
+                subject_raw = cells[0]
+                is_example = "ejemplo" in subject_raw.lower() and "plantilla" in subject_raw.lower()
+                level, level_label = _parse_level_value(cells[2])
+                competencies.append(
+                    {
+                        "subject": _strip_markdown(subject_raw),
+                        "competency": _strip_markdown(cells[1]),
+                        "level": level,
+                        "status": _strip_markdown(cells[3]) or level_label,
+                        "evidence": _strip_markdown(cells[4]),
+                        "last_review": _strip_markdown(cells[5]),
+                        "next_review": _strip_markdown(cells[6]),
+                        "is_example": is_example,
+                    }
+                )
+        elif len(headers) >= 3 and any("competencia" in h for h in headers):
+            subject_title = heading.strip() or "Asignatura"
+            for cells in rows:
+                if len(cells) < 3 or _is_placeholder(cells[0]):
+                    continue
+                level, level_label = _parse_level_value(cells[1])
+                evidence = _strip_markdown(cells[2]) if len(cells) >= 3 else "—"
+                date_str = _strip_markdown(cells[3]) if len(cells) >= 4 else "—"
+                competencies.append(
+                    {
+                        "subject": subject_title,
+                        "competency": _strip_markdown(cells[0]),
+                        "level": level,
+                        "status": level_label or f"Nivel {level}",
+                        "evidence": evidence,
+                        "last_review": date_str,
+                        "next_review": "—",
+                        "is_example": False,
+                    }
+                )
 
     real_competencies = [c for c in competencies if not c["is_example"]]
     return {
         "competencies": real_competencies if real_competencies else competencies,
         "recurrent_errors": recurrent_errors,
+        "immediate_goals": immediate_goals,
         "has_real_competencies": bool(real_competencies),
     }
 
@@ -375,8 +512,9 @@ def parse_learning_history(student_state_dir: Path) -> Dict[str, Any]:
 
     raw = history_path.read_text(encoding="utf-8")
     agenda_section = _extract_section(raw, "## 3. Agenda de Repetición Espaciada")
+    _, rows = _parse_markdown_table(agenda_section)
     spaced_repetition: List[Dict[str, str]] = []
-    for cells in _parse_markdown_table(agenda_section):
+    for cells in rows:
         if len(cells) < 5 or _is_placeholder(cells[0]):
             continue
         spaced_repetition.append(
@@ -429,6 +567,7 @@ def parse_student_state(student_state_dir: Path) -> Dict[str, Any]:
         "competencies": tracking["competencies"],
         "has_real_competencies": tracking["has_real_competencies"],
         "recurrent_errors": tracking["recurrent_errors"],
+        "immediate_goals": tracking["immediate_goals"],
         "spaced_repetition": history["spaced_repetition"],
         "recent_sessions": history["recent_sessions"],
     }
