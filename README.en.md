@@ -20,10 +20,11 @@ saia-hermes model   # Choose your provider/model (>= 64K context)
 saia-hermes chat    # Start an interactive tutoring session
 ```
 
-> **Prefer a modern web chat app with a 1-click launcher?** See [DOCS/WEB_APP.md](./DOCS/WEB_APP.md):
+> **Prefer an academic notebook web app with a 1-click launcher?** See [DOCS/WEB_APP.md](./DOCS/WEB_APP.md):
 > ```bash
 > bash scripts/install_desktop_launcher.sh && saia-hermes-web
 > ```
+> Opens the standalone desktop-style web app at `http://127.0.0.1:8780` with live SSE chat, LaTeX math, Obsidian-style memory graph, and live LLM engine switching.
 
 ---
 
@@ -55,6 +56,12 @@ saia-hermes chat    # Start an interactive tutoring session
 - **12 Deep Pillar Topics in [`KNOWLEDGE/`](./KNOWLEDGE/INDEX.md)** featuring computationally verified worked examples, graded exercises, and common misconceptions (`E1`–`E5`).
 - **Scalable Dual Memory (`0–4`)** ([STUDENT_STATE/](./STUDENT_STATE/STUDENT_PROFILE.md)) aligned with Hermes native limits (`USER.md ≤ 1375` chars, `MEMORY.md ≤ 2200` chars).
 - **Assessment Engine & Test Suite** ([ASSESSMENT/README.md](./ASSESSMENT/README.md) and [TESTS/TEST_CASES.md](./TESTS/TEST_CASES.md)).
+- **Student Web App & 1-Click Desktop Launcher (`web/` and `scripts/launch_saia_web.sh`):**
+  - **Tutoring Notebook:** SSE streaming chat with Markdown, LaTeX equations (**KaTeX**), syntax-highlighted code blocks with copy button, teaching mode (`A–E`) & subject (`41` skills) selectors, collapsible verification traces, and **Graphite** (dark) / **Ivory Paper** (light) themes.
+  - **Obsidian-Style Memory Graph & Vault:** interactive force graph (pan, zoom, drag, category filters, and clickable backlinks) linking student profile, `USER.md`/`MEMORY.md` `§` entries, competencies (`0–4`), errors (`E1–E5`), goals, observations, `skills/`, and `KNOWLEDGE/`, paired with an editable Markdown vault.
+  - **Student Transparency (*My Information*):** dedicated dashboard showing everything SAIA-HERMES knows and remembers about the student, with direct edit and forget controls (`USER.md ≤ 1375` chars, `MEMORY.md ≤ 2200` chars).
+  - **LLM Engine Switcher & Official OAuth Plans:** live switching (with automatic gateway restart) between official OAuth subscription flows (**ChatGPT Plus/Pro/Team** `openai-codex`, **Claude** PKCE, **SuperGrok** `xai-oauth`, **Nous Portal**, **MiniMax OAuth**, **Qwen CLI**), API-key Cloud providers, and free local **Ollama** models (auto-detected on `127.0.0.1:11434` with `≥ 64K` context validation).
+  - **1-Click Launcher:** desktop menu shortcut (`~/.local/share/applications/saia-hermes.desktop`) plus `saia-hermes-web` and `saia-hermes-web-stop` commands.
 
 > *Note:* Internal framework documents, skills, and knowledge modules are written in **Spanish**, while SAIA-HERMES can interact with students in Spanish or English depending on the prompt.
 
@@ -102,7 +109,16 @@ bash scripts/setup_hermes_profile.sh
 - **Option C — Automatic fallback:** `saia-hermes fallback add`
 - **Option D — Local Ollama (`128K`):** See [DOCS/HERMES_CONFIGURATION.md](./DOCS/HERMES_CONFIGURATION.md).
 
-### Step 4 — Verify Status & Start Learning
+### Step 4 — Verify Status & Start Learning (Web App or CLI)
+
+**Option 1 — 1-Click Web App (recommended for students):**
+```bash
+bash scripts/install_desktop_launcher.sh
+saia-hermes-web
+```
+This automatically starts the Hermes API gateway (`127.0.0.1:8642`) and FastAPI web bridge (`127.0.0.1:8780`) in the background, builds the frontend if needed, and opens the standalone app window (also installing the **SAIA-HERMES** entry in your desktop applications menu). Stop both background processes anytime with `saia-hermes-web-stop`. *(See [DOCS/WEB_APP.md](./DOCS/WEB_APP.md) for ports and advanced options).*
+
+**Option 2 — Interactive CLI session:**
 ```bash
 saia-hermes status
 saia-hermes prompt-size
@@ -130,6 +146,15 @@ saia-hermes --provider deepseek -m deepseek-chat chat
 | **Graded mock exam** | **D — Academic Evaluator** | *"Give me a 4-question Linear Algebra mock exam with no hints until I submit, then grade using a rubric."* |
 | **Study or thesis planning** | **E — Academic Mentor** | *"I have Calculus and Databases midterms in 10 days; check my competencies and build a spaced-repetition schedule."* |
 
+### Using the Web Interface (`Tutoring`, `Graph & Memory`, `My Info`, `LLM Engine`)
+1. **Tutoring:** keep modality on *Automatic* or lock `A–E`, optionally focus a `SKILL.md` discipline, render LaTeX/code cleanly, and stop generation anytime.
+2. **Graph & Memory (Obsidian-style):** inspect how your profile, `§` memory entries, competencies, errors `E1–E5`, goals, and `skills/` connect; click any node to follow backlinks or open and edit its source note inside the **Vault** (enforcing Hermes `1375`/`2200` char limits).
+3. **My Information:** review everything SAIA-HERMES remembers about you (degree, subjects, pedagogical observations, `0–4` levels, active gaps, and `USER.md`/`MEMORY.md` blocks) and delete or edit any entry directly.
+4. **LLM Engine:** switch providers without closing the browser (the gateway restarts automatically):
+   - **OAuth Subscription Plans:** connect **ChatGPT** (`openai-codex` device code), **xAI SuperGrok**, **Nous Portal**, **MiniMax**, or **Claude PKCE** *(note: Anthropic requires Extra Usage credits on top of Claude Pro/Max plans for external OAuth calls)*.
+   - **Cloud API Keys:** configure or keep keys in `~/.hermes/profiles/saia-hermes/.env` *(DeepSeek does not offer OAuth for external agents and requires `DEEPSEEK_API_KEY` or local Ollama)*.
+   - **Local Ollama:** auto-detects installed `≥ 64K`-context models for 100% offline, zero-token study.
+
 ---
 
 ## 5. Repository Structure
@@ -148,7 +173,9 @@ saia-hermes --provider deepseek -m deepseek-chat chat
 | [TESTS/TEST_CASES.md](./TESTS/TEST_CASES.md) | 12 required scenarios, disciplinary/memory tests, and KPIs | Phase 9 |
 | [DOCS/INSTALLATION.md](./DOCS/INSTALLATION.md) | Installation, multi-provider setup, curriculum extension, backup guides | Phase 10 |
 | [DOCS/WEB_APP.md](./DOCS/WEB_APP.md) | Student web chat app (`web/`), 1-click launcher (`launch_saia_web.sh`), and desktop entry | Web App |
+| [web/](./web/backend/app.py) | FastAPI BFF (`web/backend/`), engine/OAuth manager, Obsidian graph, and React+KaTeX UI (`web/frontend/`) | Web App |
 | [scripts/setup_hermes_profile.sh](./scripts/setup_hermes_profile.sh) | Portable profile installer + [scripts/saia-hermes.env.example](./scripts/saia-hermes.env.example) | Phase 10 |
+| [scripts/launch_saia_web.sh](./scripts/launch_saia_web.sh) | 1-click web launcher (`saia-hermes-web`), shutdown ([stop_saia_web.sh](./scripts/stop_saia_web.sh)), and `.desktop` installer ([install_desktop_launcher.sh](./scripts/install_desktop_launcher.sh)) | Web App |
 
 ---
 
@@ -177,7 +204,9 @@ You can add any new subject without editing `SOUL.md`, `AGENTS.md`, or `CORE/`:
 
 ## 8. Testing, Maintenance, and Contributing
 
-- **Validation Status:** Integration with `Hermes Agent v0.19.0` (`SOUL.md`, `AGENTS.md`, `41` skills via `external_dirs`, `MemoryStore` without drift, link integrity, and computational reference checks) is verified; see honest results and local `8B` limitations in [TESTS/ACCEPTANCE_CRITERIA.md](./TESTS/ACCEPTANCE_CRITERIA.md).
+- **Validation Status:**
+  - **Pedagogical Core & Hermes (`v0.19.0`) Integration:** `12/12` live behavioral test scenarios passed on Cloud (`kimi-k2.6`), plus verified `SOUL.md`, `AGENTS.md`, `41` skills via `external_dirs`, and drift-free `MemoryStore`; see full metrics and local `8B` hardware limitations in [TESTS/EVALUATION_REPORT.md](./TESTS/EVALUATION_REPORT.md) and [TESTS/ACCEPTANCE_CRITERIA.md](./TESTS/ACCEPTANCE_CRITERIA.md).
+  - **Web App, OAuth, Engines & Obsidian Graph:** `11/11` automated unit/integration tests passing in [web/backend/tests/test_backend.py](./web/backend/tests/test_backend.py) (`~/hermes-agent/venv/bin/python -m unittest discover -s web/backend/tests -v`) and strict `tsc && vite build` in `web/frontend/`.
 - **Backup:** Run `saia-hermes backup` (details in [DOCS/MAINTENANCE_AND_BACKUP.md](./DOCS/MAINTENANCE_AND_BACKUP.md)).
 - **Contributing:** New subjects, `KNOWLEDGE/` pillars, and translations are welcome! See [CONTRIBUTING.md](./CONTRIBUTING.md).
 

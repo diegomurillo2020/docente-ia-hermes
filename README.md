@@ -20,10 +20,11 @@ saia-hermes model   # Elige tu proveedor y modelo (>= 64K de contexto)
 saia-hermes chat    # Inicia tu sesión docente por terminal
 ```
 
-> **¿Prefieres interfaz web tipo chat con un clic?** Instala el lanzador de aplicación web ([DOCS/WEB_APP.md](./DOCS/WEB_APP.md)):
+> **¿Prefieres interfaz web tipo cuaderno de estudio con un clic?** Instala el lanzador de aplicación ([DOCS/WEB_APP.md](./DOCS/WEB_APP.md)):
 > ```bash
 > bash scripts/install_desktop_launcher.sh && saia-hermes-web
 > ```
+> Abre la ventana de aplicación en `http://127.0.0.1:8780` con chat en vivo, fórmulas LaTeX, grafo de memoria estilo Obsidian y cambio de motor LLM.
 
 ---
 
@@ -55,6 +56,12 @@ saia-hermes chat    # Inicia tu sesión docente por terminal
 - **12 documentos pilares profundos en [`KNOWLEDGE/`](./KNOWLEDGE/INDEX.md)** con ejemplos resueltos verificados computacionalmente, ejercicios progresivos y errores frecuentes (`E1`–`E5`).
 - **Memoria dual escalable (`0–4`)** ([STUDENT_STATE/](./STUDENT_STATE/)) compatible con los límites nativos de Hermes (`USER.md ≤ 1375` chars, `MEMORY.md ≤ 2200` chars).
 - **Subsistema de evaluación y batería de pruebas** ([ASSESSMENT/](./ASSESSMENT/README.md) y [TESTS/](./TESTS/TEST_CASES.md)).
+- **Aplicación Web Estudiantil y Lanzador de 1 Clic (`web/` y `scripts/launch_saia_web.sh`):**
+  - **Cuaderno de Tutoría:** chat en streaming SSE con renderizado Markdown, fórmulas matemáticas en LaTeX (**KaTeX**), resaltado de código con botón copiar, selector visual de modalidad (`A–E`) y disciplina (`41` skills), trazas colapsables de verificación y temas **Grafito** (oscuro) / **Papel Marfil** (claro).
+  - **Grafo y Memoria estilo Obsidian:** grafo interactivo (pan, zoom, arrastre, filtros y *backlinks* navegables) que enlaza ficha académica, entradas `§` de `USER.md`/`MEMORY.md`, competencias `0–4`, errores `E1–E5`, metas, observaciones, `skills/` y `KNOWLEDGE/`, junto con bóveda Markdown editable.
+  - **Mi Información (Transparencia del Estudiante):** vista unificada de todo lo que SAIA-HERMES recuerda sobre el estudiante, con controles para añadir, corregir o eliminar recuerdos (`USER.md ≤ 1375` chars, `MEMORY.md ≤ 2200` chars).
+  - **Motor LLM y Cuentas OAuth:** cambio en vivo entre suscripciones oficiales vía OAuth (**ChatGPT Plus/Pro/Team** `openai-codex`, **Claude** PKCE, **SuperGrok** `xai-oauth`, **Nous Portal**, **MiniMax OAuth**, **Qwen CLI**), proveedores Cloud con API Key y modelos locales gratuitos con **Ollama** (detección automática en `127.0.0.1:11434` verificando ventana `≥ 64K`).
+  - **Lanzador automático:** acceso directo de escritorio (`~/.local/share/applications/saia-hermes.desktop`) y comandos `saia-hermes-web` / `saia-hermes-web-stop`.
 
 ---
 
@@ -118,13 +125,22 @@ saia-hermes prompt-size
 ```
 Comprueba que `SOUL.md`, `AGENTS.md`, tus `41` skills y tu proveedor estén activos y sin errores.
 
-### Paso 5 — Iniciar tu primera sesión
+### Paso 5 — Iniciar tu primera sesión (Terminal o Aplicación Web)
+
+**Opción 1 — Aplicación Web de 1 clic (recomendada para estudiantes):**
+```bash
+bash scripts/install_desktop_launcher.sh
+saia-hermes-web
+```
+Esto arranca automáticamente en segundo plano el motor Hermes (`127.0.0.1:8642`) y el servidor web puente (`127.0.0.1:8780`), compilando el frontend si es necesario, y abre la interfaz en modo ventana de aplicación (también queda disponible el icono **SAIA-HERMES** en tu menú de aplicaciones). Para detener ambos servicios usa `saia-hermes-web-stop`. *(Consulta detalles y variables opcionales en [DOCS/WEB_APP.md](./DOCS/WEB_APP.md)).*
+
+**Opción 2 — Sesión interactiva por terminal:**
 ```bash
 cd /ruta/a/docente-ia-hermes
 saia-hermes chat
 ```
 
-También puedes iniciar una sesión puntual con cualquier empresa sin cambiar tu configuración por defecto:
+También puedes iniciar una sesión puntual por terminal con cualquier empresa sin cambiar tu configuración por defecto:
 ```bash
 saia-hermes --provider anthropic -m claude-sonnet-4-6 chat
 saia-hermes --provider openai-api -m gpt-4o chat
@@ -156,6 +172,15 @@ En tu primera interacción, indica tu carrera, semestre y asignaturas activas (p
 - **Corregir memoria errónea:** Si notas un dato desactualizado, indícalo directamente (*"Aún no domino diagonalización, corrígelo en mi perfil"*).
 - **Límites éticos y escalamiento humano (`H1`–`H6`):** No resolverá exámenes en curso ni redactará tesis por ti; ante discrepancias de cátedra, solicitudes de nota oficial o cálculos reales de obra/laboratorio peligroso, te derivará al docente humano ([CORE/HUMAN_SUPERVISION.md](./CORE/HUMAN_SUPERVISION.md)).
 
+### 4.4 Uso de la Aplicación Web (`Tutoría`, `Grafo y Memoria`, `Mi Información` y `Motor LLM`)
+1. **Tutoría:** elige manualmente una modalidad (`A–E`) o déjala en *Automática*, selecciona opcionalmente una materia (`skills/`), envía dudas con fórmulas o código y detén la generación en cualquier momento.
+2. **Grafo y Memoria (estilo Obsidian):** explora cómo se conectan tu perfil, tus recuerdos `§`, competencias, errores `E1–E5`, metas y `skills/`. Haz clic en cualquier nodo para ver sus *backlinks* o abrir y editar la nota correspondiente en la **Bóveda** (respetando automáticamente los límites `1375`/`2200` caracteres de Hermes).
+3. **Mi Información:** consulta en lenguaje claro qué sabe SAIA-HERMES sobre ti (carrera, asignaturas, observaciones pedagógicas, competencias `0–4`, brechas y agenda de repaso) y elimina cualquier recuerdo si deseas corregirlo.
+4. **Motor LLM:** cambia de proveedor sin cerrar la aplicación (el gateway se reinicia automáticamente):
+   - **Planes y cuentas OAuth:** vincula **ChatGPT** (`openai-codex` por código de dispositivo), **xAI SuperGrok**, **Nous Portal**, **MiniMax** o **Claude PKCE** *(nota: Anthropic exige créditos Extra Usage sobre planes Pro/Max para OAuth externo)*.
+   - **API Cloud:** introduce o conserva claves en `~/.hermes/profiles/saia-hermes/.env` *(DeepSeek no ofrece OAuth para agentes externos; requiere `DEEPSEEK_API_KEY` u Ollama local)*.
+   - **Ollama Local:** detecta tus modelos instalados con `≥ 64K` de contexto para trabajar 100% offline sin consumo de tokens.
+
 ---
 
 ## 5. Estructura Completa del Repositorio
@@ -174,7 +199,9 @@ En tu primera interacción, indica tu carrera, semestre y asignaturas activas (p
 | [TESTS/TEST_CASES.md](./TESTS/TEST_CASES.md) | 12 escenarios obligatorios, pruebas pedagógicas/disciplinares/memoria y KPIs | Fase 9 |
 | [DOCS/INSTALLATION.md](./DOCS/INSTALLATION.md) | Guías de instalación, configuración multi-proveedor, extensión curricular y respaldo | Fase 10 |
 | [DOCS/WEB_APP.md](./DOCS/WEB_APP.md) | Aplicación web estudiantil (`web/`), lanzador de 1 clic (`launch_saia_web.sh`) y acceso `.desktop` | Web App |
+| [web/](./web/backend/app.py) | BFF FastAPI (`web/backend/`), gestor de motores/OAuth, grafo Obsidian y frontend React+KaTeX (`web/frontend/`) | Web App |
 | [scripts/setup_hermes_profile.sh](./scripts/setup_hermes_profile.sh) | Instalador portable de perfil + plantilla [scripts/saia-hermes.env.example](./scripts/saia-hermes.env.example) | Fase 10 |
+| [scripts/launch_saia_web.sh](./scripts/launch_saia_web.sh) | Lanzador automático de 1 clic (`saia-hermes-web`), apagado ([stop_saia_web.sh](./scripts/stop_saia_web.sh)) y `.desktop` ([install_desktop_launcher.sh](./scripts/install_desktop_launcher.sh)) | Web App |
 
 ---
 
@@ -203,7 +230,9 @@ Puedes incorporar cualquier asignatura nueva sin editar `SOUL.md`, `AGENTS.md` n
 
 ## 8. Pruebas, Mantenimiento y Respaldo
 
-- **Estado de validación:** La integración técnica con `Hermes Agent v0.19.0` (`SOUL.md`, `AGENTS.md`, `41` skills vía `external_dirs`, `MemoryStore` sin *drift*, integridad de enlaces y cómputo de referencia) está ejecutada y aprobada; consulta detalles honestos (incluyendo límites observados en modelos locales `8B`) en [TESTS/ACCEPTANCE_CRITERIA.md](./TESTS/ACCEPTANCE_CRITERIA.md).
+- **Estado de validación:**
+  - **Núcleo pedagógico e integración Hermes (`v0.19.0`):** `12/12` escenarios conductuales aprobados en modelo Cloud (`kimi-k2.6`) y verificación técnica de `SOUL.md`, `AGENTS.md`, `41` skills y `MemoryStore` sin *drift*; consulta resultados completos y límites observados en modelos locales `8B` en [TESTS/EVALUATION_REPORT.md](./TESTS/EVALUATION_REPORT.md) y [TESTS/ACCEPTANCE_CRITERIA.md](./TESTS/ACCEPTANCE_CRITERIA.md).
+  - **Módulo Web, OAuth, Motores y Grafo Obsidian:** `11/11` pruebas automatizadas aprobadas en [web/backend/tests/test_backend.py](./web/backend/tests/test_backend.py) (`~/hermes-agent/venv/bin/python -m unittest discover -s web/backend/tests -v`) y compilación estricta `tsc && vite build` en `web/frontend/`.
 - **Respaldo de perfil y sesiones:**
   ```bash
   saia-hermes backup
