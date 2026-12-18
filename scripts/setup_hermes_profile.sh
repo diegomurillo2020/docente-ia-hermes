@@ -66,6 +66,48 @@ if [[ ! -x "$HERMES_PY" ]]; then
   HERMES_PY="$(command -v python3)"
 fi
 
+# Asegurar variables locales del API server para la aplicación web SAIA-HERMES (idempotente)
+"$HERMES_PY" - "$PROFILE_DIR/.env" <<'PY'
+import re
+import secrets
+import sys
+from pathlib import Path
+
+env_path = Path(sys.argv[1])
+content = env_path.read_text(encoding="utf-8") if env_path.exists() else ""
+lines = content.splitlines()
+
+def has_active_key(key: str) -> bool:
+    pattern = re.compile(rf"^\s*{re.escape(key)}\s*=\s*(.+?)\s*$")
+    for line in lines:
+        if line.lstrip().startswith("#"):
+            continue
+        m = pattern.match(line)
+        if m and m.group(1).strip("'\""):
+            return True
+    return False
+
+additions = []
+defaults = [
+    ("API_SERVER_ENABLED", "true"),
+    ("API_SERVER_HOST", "127.0.0.1"),
+    ("API_SERVER_PORT", "8642"),
+]
+for k, v in defaults:
+    if not has_active_key(k):
+        additions.append(f"{k}={v}")
+
+if not has_active_key("API_SERVER_KEY"):
+    additions.append(f"API_SERVER_KEY={secrets.token_urlsafe(32)}")
+
+if additions:
+    block = "\n# --- Configuración automática API Server SAIA-HERMES Web ---\n" + "\n".join(additions) + "\n"
+    new_content = (content.rstrip("\n") + "\n" + block) if content.strip() else block.lstrip("\n")
+    env_path.write_text(new_content, encoding="utf-8")
+    env_path.chmod(0o600)
+    print(f"API Server configurado en {env_path} ({len(additions)} variable(s) añadida(s)).")
+PY
+
 "$HERMES_PY" - "$PROFILE_DIR/config.yaml" "$REPO_DIR" <<'PY'
 import sys
 from pathlib import Path
@@ -74,6 +116,7 @@ import yaml
 cfg_path = Path(sys.argv[1])
 repo_dir = sys.argv[2]
 skills_dir = f"{repo_dir}/skills"
+saia_toolsets = ["file", "skills", "memory", "session_search", "code_execution", "terminal"]
 
 data = {}
 if cfg_path.exists():
@@ -84,6 +127,10 @@ if cfg_path.exists():
 data.setdefault("agent", {})["max_turns"] = 150
 data.setdefault("terminal", {})["backend"] = "local"
 data["terminal"]["cwd"] = repo_dir
+
+platform_toolsets = data.setdefault("platform_toolsets", {})
+platform_toolsets.setdefault("cli", list(saia_toolsets))
+platform_toolsets.setdefault("api_server", list(saia_toolsets))
 
 skills_cfg = data.setdefault("skills", {})
 ext_dirs = list(skills_cfg.get("external_dirs") or [])
