@@ -14,6 +14,9 @@ dist/
 *.tmp
 *.log
 
+# Node / Frontend build
+node_modules/
+
 # Python / OS / Editores
 __pycache__/
 *.py[cod]
